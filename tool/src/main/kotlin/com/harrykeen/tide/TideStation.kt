@@ -10,9 +10,9 @@ package com.harrykeen.tide
  */
 object TideStation {
     /** Human-readable label shown at the top of the screen. */
-    const val NAME: String = "Local Harbour"
+    const val NAME: String = "Sao Pedro"
 
     /** Decimal degrees. TODO: replace with your location. */
-    const val LATITUDE: Double = 50.7184
-    const val LONGITUDE: Double = -1.8802
+    const val LATITUDE: Double = 38.693490
+    const val LONGITUDE: Double = -9.369541
 }
