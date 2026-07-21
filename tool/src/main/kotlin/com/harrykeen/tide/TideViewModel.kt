@@ -99,8 +99,8 @@ class TideViewModel(
         val cacheIsToday = cached != null &&
             !cached.isEmpty &&
             cached.windowStartEpoch == window.startEpoch
-        if (cacheIsToday && !force) {
-            setReady(cached!!, window, now)
+        if (cached != null && cacheIsToday && !force) {
+            setReady(cached, window, now)
             return
         }
 
