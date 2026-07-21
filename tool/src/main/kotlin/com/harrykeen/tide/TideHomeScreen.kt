@@ -149,9 +149,20 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
                     .fillMaxWidth()
                     .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                LightText("${e.type.label()}  ${formatClock(e.epochSeconds)}", LightTextVariant.Copy)
-                LightText(formatHeight(e.heightM, unit), LightTextVariant.Copy, lighten = true)
+                LightText(
+                    text = "${e.type.label()}  ${formatClock(e.epochSeconds)}",
+                    variant = LightTextVariant.Copy,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                LightText(
+                    text = formatHeight(e.heightM, unit),
+                    variant = LightTextVariant.Copy,
+                    lighten = true,
+                    maxLines = 1,
+                )
             }
         }
     }
