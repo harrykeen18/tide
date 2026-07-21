@@ -153,13 +153,12 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             ) {
                 LightText(
                     text = "${e.type.label()}  ${formatClock(e.epochSeconds)}",
-                    variant = LightTextVariant.Copy,
+                    variant = LightTextVariant.Paragraph,
                     maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false),
                 )
                 LightText(
                     text = formatHeight(e.heightM, unit),
-                    variant = LightTextVariant.Copy,
+                    variant = LightTextVariant.Paragraph,
                     lighten = true,
                     maxLines = 1,
                 )
