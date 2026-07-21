@@ -1,3 +1,6 @@
+### Tides — API key must never be committed ###
+tool/src/main/kotlin/com/harrykeen/tide/TideSecrets.kt
+
 .gradle
 build/
 !gradle/wrapper/gradle-wrapper.jar
