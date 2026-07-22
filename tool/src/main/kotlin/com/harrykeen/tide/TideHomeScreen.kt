@@ -1,6 +1,7 @@
 package com.harrykeen.tide
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,12 +21,10 @@ import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.SealedLightActivity
-import com.thelightphone.sdk.ui.LightIcon
-import com.thelightphone.sdk.ui.LightIcons
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
-import com.thelightphone.sdk.ui.LightThemeController
+import com.thelightphone.sdk.ui.LightThemeColors
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.lightClickable
 
@@ -41,7 +40,8 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     @Composable
     override fun Content() {
         val ui by viewModel.state.collectAsState()
-        val themeColors by LightThemeController.colors.collectAsState()
+        // Follow the system light/dark setting.
+        val themeColors = if (isSystemInDarkTheme()) LightThemeColors.Dark else LightThemeColors.Light
 
         LightTheme(colors = themeColors) {
             Column(
@@ -89,19 +89,11 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
                 LightText("Tides", LightTextVariant.Subheading)
                 LightText(TideStation.NAME, LightTextVariant.Detail, lighten = true)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LightText(
-                    text = if (unit == HeightUnit.Meters) "m" else "ft",
-                    variant = LightTextVariant.Copy,
-                    modifier = Modifier
-                        .padding(end = 16.dp)
-                        .lightClickable { viewModel.toggleUnit() },
-                )
-                LightIcon(
-                    icon = LightIcons.SETTINGS,
-                    modifier = Modifier.lightClickable { LightThemeController.toggle() },
-                )
-            }
+            LightText(
+                text = if (unit == HeightUnit.Meters) "m" else "ft",
+                variant = LightTextVariant.Copy,
+                modifier = Modifier.lightClickable { viewModel.toggleUnit() },
+            )
         }
     }
 
@@ -122,15 +114,13 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         if (summary.isNotBlank()) {
             LightText(summary, LightTextVariant.Copy)
         }
-        tides.nextExtreme(now)?.let { next ->
-            LightText(
-                text = "Next ${next.type.label().lowercase()}: " +
-                    "${formatClock(next.epochSeconds)} (${formatHeight(next.heightM, unit)})" +
-                    " · ${MoonPhase.springNeapLabel(now)}",
-                variant = LightTextVariant.Detail,
-                lighten = true,
-            )
-        }
+        val rangeM = tides.heightRange()?.let { it.endInclusive - it.start }
+        LightText(
+            text = MoonPhase.springNeapLabel(now) +
+                (rangeM?.let { " · ${MoonPhase.rangeWord(now)} range (${formatHeight(it, unit)})" } ?: ""),
+            variant = LightTextVariant.Detail,
+            lighten = true,
+        )
 
         Spacer(Modifier.height(16.dp))
         TideCurve(

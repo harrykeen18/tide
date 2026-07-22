@@ -24,6 +24,21 @@ object MoonPhase {
         ((nowEpoch - KNOWN_NEW_MOON_EPOCH) / 86_400.0).mod(SYNODIC_MONTH)
 
     /**
+     * How today's tidal range compares for this location: "large" near springs,
+     * "small" near neaps, "average" in between. (Range is largest at spring
+     * tides and smallest at neaps, so this follows from the same cycle.)
+     */
+    fun rangeWord(nowEpoch: Long): String {
+        val x = moonAgeDays(nowEpoch).mod(SPRING_NEAP_CYCLE)
+        val distFromSpring = minOf(x, SPRING_NEAP_CYCLE - x)   // 0 at spring, NEAP_POINT at neap
+        return when {
+            distFromSpring <= 2.5 -> "large"
+            distFromSpring >= NEAP_POINT - 2.5 -> "small"
+            else -> "average"
+        }
+    }
+
+    /**
      * Short label for where we are in the spring/neap cycle, e.g.
      * "Spring tides", "Neap tides", "Springs in 3d", "Neaps in 5d".
      */
