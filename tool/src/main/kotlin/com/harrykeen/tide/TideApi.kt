@@ -69,7 +69,8 @@ internal class TideApi {
             append("&lat=").append(latitude)
             append("&lon=").append(longitude)
             append("&start=").append(windowStartEpoch)
-            append("&length=").append(windowLengthSeconds)
+            // Fetch one extra step so the series reaches the window's end edge.
+            append("&length=").append(windowLengthSeconds + STEP_SECONDS)
             append("&step=").append(STEP_SECONDS)
             append("&datum=LAT")
             append("&key=").append(TideSecrets.WORLD_TIDES_API_KEY)
@@ -88,10 +89,10 @@ internal class TideApi {
 
         val windowEnd = windowStartEpoch + windowLengthSeconds
         val extremes = payload.extremes
-            .filter { it.dt in windowStartEpoch until windowEnd }
+            .filter { it.dt in windowStartEpoch..windowEnd }
             .map { TideExtreme(it.dt, it.height, it.type.toTideType()) }
         val points = payload.heights
-            .filter { it.dt in windowStartEpoch until windowEnd }
+            .filter { it.dt in windowStartEpoch..windowEnd }
             .map { TidePoint(it.dt, it.height) }
             .sortedBy { it.epochSeconds }
 
