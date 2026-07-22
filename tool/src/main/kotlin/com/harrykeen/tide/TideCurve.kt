@@ -3,21 +3,25 @@ package com.harrykeen.tide
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.ui.LightText
@@ -26,13 +30,13 @@ import com.thelightphone.sdk.ui.LightThemeTokens
 
 // Chart insets. Top/bottom leave room for peak labels and the hour axis.
 private val PAD_H = 6.dp
-private val PAD_TOP = 40.dp
-private val PAD_BOTTOM = 34.dp
+private val PAD_TOP = 52.dp
+private val PAD_BOTTOM = 44.dp
 
 /**
- * The tide curve: a smooth midnight-to-midnight line with labelled highs/lows,
- * an hour axis, and a "Now" marker. Pure Compose Canvas — no charting library.
- * Monochrome by design: uses only the theme's content / contentSecondary.
+ * The tide curve: a smooth daytime line with labelled highs/lows, an hour axis
+ * (with tick marks), and a "Now" marker. Pure Compose Canvas — no charting
+ * library. Monochrome by design: uses only content / contentSecondary.
  */
 @Composable
 fun TideCurve(
@@ -46,10 +50,11 @@ fun TideCurve(
     val content = LightThemeTokens.colors.content
     val secondary = LightThemeTokens.colors.contentSecondary
 
-    // Pad the height range so peaks and labels aren't clipped.
+    // Pad the height range so peaks/labels aren't clipped. A little more room
+    // on top keeps the "Now" chip clear of the high-tide labels.
     val span = (range.endInclusive - range.start).coerceAtLeast(0.5)
     val lo = range.start - span * 0.18
-    val hi = range.endInclusive + span * 0.18
+    val hi = range.endInclusive + span * 0.30
 
     fun xFrac(epoch: Long): Float = window.fractionOf(epoch)
     fun yFrac(height: Double): Float = TideMath.normalize(height, lo, hi)
@@ -73,14 +78,12 @@ fun TideCurve(
             val offsets = tides.points.map { Offset(px(it.epochSeconds), py(it.heightM)) }
 
             if (offsets.size >= 2) {
-                // Soft fill under the curve.
                 val fill = TideMath.smoothPath(offsets)
                 fill.lineTo(offsets.last().x, bottom)
                 fill.lineTo(offsets.first().x, bottom)
                 fill.close()
                 drawPath(fill, color = secondary.copy(alpha = 0.14f))
 
-                // The curve itself.
                 drawPath(
                     TideMath.smoothPath(offsets),
                     color = content,
@@ -95,6 +98,12 @@ fun TideCurve(
                 Offset(size.width - left, bottom),
                 1.dp.toPx(),
             )
+
+            // Hour tick marks rising from the baseline.
+            window.hourTicks().forEach { (_, frac) ->
+                val tx = left + plotPxW * frac
+                drawLine(secondary, Offset(tx, bottom), Offset(tx, bottom - 8.dp.toPx()), 1.dp.toPx())
+            }
 
             // Drop line at each extreme.
             tides.extremes.forEach { e ->
@@ -115,66 +124,73 @@ fun TideCurve(
             }
         }
 
-        // ---- Text overlays (LightText for consistent typography) ----
+        // ---- Text overlays (pixel-centered on their x via anchorTopCenter) ----
 
-        // Extreme labels: highs above their peak, lows below their trough.
+        // Extreme labels sit just above the wave at each peak/trough.
         tides.extremes.forEach { e ->
-            val above = e.type == TideType.High
-            val labelY = (yDp(e.heightM) + if (above) (-34).dp else 6.dp)
-                .coerceIn(0.dp, maxHeight - 30.dp)
-            val labelX = (xDp(e.epochSeconds) - 26.dp).coerceIn(0.dp, maxWidth - 52.dp)
-            Column(modifier = Modifier.offset(x = labelX, y = labelY).width(52.dp)) {
-                LightText(
-                    formatClock(e.epochSeconds),
-                    LightTextVariant.Micro,
-                    align = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LightText(
-                    formatHeight(e.heightM, unit),
-                    LightTextVariant.Micro,
-                    align = TextAlign.Center,
-                    lighten = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.anchorTopCenter(xDp(e.epochSeconds), yDp(e.heightM) - 44.dp),
+            ) {
+                LightText(formatClock(e.epochSeconds), LightTextVariant.Superfine, align = TextAlign.Center)
+                LightText(formatHeight(e.heightM, unit), LightTextVariant.Superfine, lighten = true, align = TextAlign.Center)
             }
         }
 
-        // Hour axis labels along the bottom.
-        listOf(3, 6, 9, 12, 15, 18, 21).forEach { hour ->
-            val x = (PAD_H + plotW * (hour / 24f) - 16.dp).coerceIn(0.dp, maxWidth - 32.dp)
+        // Hour axis labels below the baseline.
+        window.hourTicks().forEach { (hour, frac) ->
             LightText(
                 text = formatHourTick(hour),
-                variant = LightTextVariant.Micro,
+                variant = LightTextVariant.Superfine,
                 lighten = true,
                 align = TextAlign.Center,
-                modifier = Modifier
-                    .offset(x = x, y = maxHeight - PAD_BOTTOM + 4.dp)
-                    .width(32.dp),
+                modifier = Modifier.anchorTopCenter(PAD_H + plotW * frac, maxHeight - PAD_BOTTOM + 8.dp),
             )
         }
 
-        // "Now" label above its line.
+        // "Now" + current-height chip, stacked and centered on the dashed line.
         if (window.contains(nowEpoch)) {
-            val x = (xDp(nowEpoch) - 16.dp).coerceIn(0.dp, maxWidth - 32.dp)
-            LightText(
-                text = "Now",
-                variant = LightTextVariant.Micro,
-                align = TextAlign.Center,
-                modifier = Modifier.offset(x = x, y = 2.dp).width(32.dp),
-            )
-        }
-
-        // Current-height pill, top-left.
-        tides.heightAt(nowEpoch)?.let { current ->
             Column(
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .border(BorderStroke(1.dp, content), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.anchorTopCenter(xDp(nowEpoch), 0.dp),
             ) {
-                LightText(formatHeight(current, unit), LightTextVariant.Superfine)
+                LightText("Now", LightTextVariant.Superfine)
+                Spacer(Modifier.height(4.dp))
+                tides.heightAt(nowEpoch)?.let { current ->
+                    HeightChip(current, unit, content)
+                }
+            }
+        } else {
+            tides.heightAt(nowEpoch)?.let { current ->
+                Box(Modifier.padding(top = 2.dp)) { HeightChip(current, unit, content) }
             }
         }
+    }
+}
+
+@Composable
+private fun HeightChip(heightM: Double, unit: HeightUnit, borderColor: Color) {
+    Box(
+        modifier = Modifier
+            .border(BorderStroke(1.dp, borderColor), RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        LightText(formatHeight(heightM, unit), LightTextVariant.Superfine)
+    }
+}
+
+/**
+ * Places the composable so its horizontal center sits at [centerX] and its top
+ * at [top], clamped to stay on-screen. Gives pixel-accurate centering that a
+ * fixed-width offset can't (labels/chips size to their text).
+ */
+private fun Modifier.anchorTopCenter(centerX: Dp, top: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints())
+    val centerXPx = centerX.roundToPx()
+    val topPx = top.roundToPx()
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        val x = (centerXPx - placeable.width / 2)
+            .coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0))
+        placeable.place(x, topPx)
     }
 }

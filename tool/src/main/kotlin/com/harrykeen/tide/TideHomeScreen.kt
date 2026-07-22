@@ -125,7 +125,8 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         tides.nextExtreme(now)?.let { next ->
             LightText(
                 text = "Next ${next.type.label().lowercase()}: " +
-                    "${formatClock(next.epochSeconds)} (${formatHeight(next.heightM, unit)})",
+                    "${formatClock(next.epochSeconds)} (${formatHeight(next.heightM, unit)})" +
+                    " · ${MoonPhase.springNeapLabel(now)}",
                 variant = LightTextVariant.Detail,
                 lighten = true,
             )
@@ -139,7 +140,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             unit = unit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(300.dp),
+                .height(330.dp),
         )
         Spacer(Modifier.height(20.dp))
 
