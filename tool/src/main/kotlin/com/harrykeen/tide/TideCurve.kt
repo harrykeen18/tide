@@ -46,15 +46,15 @@ fun TideCurve(
     unit: HeightUnit,
     modifier: Modifier = Modifier,
 ) {
-    val range = tides.heightRange() ?: return
+    if (tides.points.size < 2 && tides.extremes.isEmpty()) return
     val content = LightThemeTokens.colors.content
     val secondary = LightThemeTokens.colors.contentSecondary
 
-    // Pad the height range so peaks/labels aren't clipped. A little more room
-    // on top keeps the "Now" chip clear of the high-tide labels.
-    val span = (range.endInclusive - range.start).coerceAtLeast(0.5)
-    val lo = range.start - span * 0.18
-    val hi = range.endInclusive + span * 0.30
+    // Fixed vertical scale (datum -> high-water mark) rather than auto-fitting
+    // each day, so the wave's amplitude reflects the spring/neap cycle: small at
+    // neaps, large at springs, changing continuously day to day.
+    val lo = TideStation.CHART_MIN_M
+    val hi = TideStation.CHART_MAX_M
 
     fun xFrac(epoch: Long): Float = window.fractionOf(epoch)
     fun yFrac(height: Double): Float = TideMath.normalize(height, lo, hi)
