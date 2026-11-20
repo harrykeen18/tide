@@ -1,8 +1,8 @@
 [tool]
 id = "com.harrykeen.tide"
 label = "Tides"
-versionCode = 1
-versionName = "0.1.0"
+versionCode = 2
+versionName = "0.1.1"
 # Tides are computed on the device from harmonic constants; no network needed.
 permissions = []
 # Emulator: com.thelightphone.sdk.emulator (also pass -DlightSdk.allowAltServerPackage=true)
