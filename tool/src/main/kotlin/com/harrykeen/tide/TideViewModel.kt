@@ -14,8 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 
 sealed interface TideMode {
     data object Loading : TideMode
@@ -32,41 +30,38 @@ data class TideUiState(
     val unit: HeightUnit = HeightUnit.Meters,
 )
 
-private const val NETWORK_ERROR =
-    "Couldn't load tides. Check your connection (data sim or wi-fi) and try again."
+private const val PREDICTION_ERROR = "Couldn't work out today's tides. Tap to try again."
 
 class TideViewModel(
     private val dataStore: DataStore<Preferences>,
 ) : LightViewModel<Unit>() {
 
-    private val api = TideApi()
-    private val json = Json { ignoreUnknownKeys = true }
-
     private val _state = MutableStateFlow(TideUiState())
     val state: StateFlow<TideUiState> = _state.asStateFlow()
 
     private val errorHandler = CoroutineExceptionHandler { _, _ ->
-        _state.update { it.copy(mode = TideMode.Error(NETWORK_ERROR)) }
+        _state.update { it.copy(mode = TideMode.Error(PREDICTION_ERROR)) }
     }
 
     init {
         viewModelScope.launch(Dispatchers.IO + errorHandler) {
             loadUnit()
-            loadOrFetch()
+            predictToday()
         }
     }
 
     override fun onScreenShow(screen: SimpleLightScreen<Unit>) {
         super.onScreenShow(screen)
-        viewModelScope.launch(Dispatchers.IO + errorHandler) {
-            loadOrFetch()
+        // Recompute on every show: it's cheap, and picks up a new day.
+        viewModelScope.launch(Dispatchers.Default + errorHandler) {
+            predictToday()
         }
     }
 
     fun refresh() {
-        viewModelScope.launch(Dispatchers.IO + errorHandler) {
+        viewModelScope.launch(Dispatchers.Default + errorHandler) {
             _state.update { it.copy(mode = TideMode.Loading) }
-            loadOrFetch(force = true)
+            predictToday()
         }
     }
 
@@ -86,67 +81,14 @@ class TideViewModel(
         _state.update { it.copy(unit = unit) }
     }
 
-    /**
-     * Serve from cache when we already hold today's window (tide predictions
-     * don't change intraday, so this keeps us to roughly one request per day).
-     * Otherwise fetch, falling back to any cached data if the network fails.
-     */
-    private suspend fun loadOrFetch(force: Boolean = false) {
+    /** Tides are computed on the device from harmonic constants (see [TidePredictor]). */
+    private fun predictToday() {
         val window = TideTime.todayWindow()
-        val now = TideTime.nowEpoch()
-        val cached = readCached()
-
-        val cacheIsToday = cached != null &&
-            !cached.isEmpty &&
-            cached.windowStartEpoch == window.startEpoch
-        if (cached != null && cacheIsToday && !force) {
-            setReady(cached, window, now)
-            return
-        }
-
-        if (_state.value.mode !is TideMode.Ready) {
-            _state.update { it.copy(mode = TideMode.Loading) }
-        }
-
-        val result = api.fetchTides(
-            stationName = TideStation.NAME,
-            latitude = TideStation.LATITUDE,
-            longitude = TideStation.LONGITUDE,
-            windowStartEpoch = window.startEpoch,
-            windowLengthSeconds = window.lengthSeconds,
-        )
-        result.fold(
-            onSuccess = { tides ->
-                writeCached(tides)
-                setReady(tides, window, now)
-            },
-            onFailure = {
-                if (cached != null && !cached.isEmpty) {
-                    setReady(cached, window, now)
-                } else {
-                    _state.update { it.copy(mode = TideMode.Error(NETWORK_ERROR)) }
-                }
-            },
-        )
+        val tides = TidePredictor.predict(window.startEpoch, window.endEpoch)
+        setReady(tides, window, TideTime.nowEpoch())
     }
 
     private fun setReady(tides: StoredTides, window: DayWindow, now: Long) {
         _state.update { it.copy(mode = TideMode.Ready(tides, window, now)) }
-    }
-
-    private suspend fun readCached(): StoredTides? {
-        val jsonStr = dataStore.data.first()[TidePreferences.TIDES_JSON] ?: return null
-        return runCatching { json.decodeFromString<StoredTides>(jsonStr) }.getOrNull()
-    }
-
-    private suspend fun writeCached(tides: StoredTides) {
-        runCatching {
-            dataStore.edit { it[TidePreferences.TIDES_JSON] = json.encodeToString(tides) }
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        api.close()
     }
 }

@@ -4,7 +4,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Spring/neap position derived from the moon phase — WorldTides doesn't return
+ * Spring/neap position derived from the moon phase — the tide curve doesn't carry
  * it, but it's an astronomical function of the date, so we compute it offline.
  *
  * Spring tides (large range) occur near the new and full moon; neap tides
