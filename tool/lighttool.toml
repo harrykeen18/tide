@@ -4,6 +4,6 @@ label = "Tides"
 versionCode = 1
 versionName = "0.1.0"
 permissions = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]
-# change if you run this on an LP3!
-# serverPackage = "com.lightos"
-serverPackage = "com.thelightphone.sdk.emulator"
+# Emulator: com.thelightphone.sdk.emulator (also pass -DlightSdk.allowAltServerPackage=true)
+# serverPackage = "com.thelightphone.sdk.emulator"
+serverPackage = "com.lightos"
