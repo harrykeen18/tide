@@ -11,25 +11,36 @@ compiles standalone). All of the tide-specific code is in the [`tool/`](tool) mo
 
 ## What it does (v1)
 
-- One hard-coded tide station (set your coordinates in [`TideStation.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideStation.kt)).
+- One location, Sao Pedro, predicted from the Cascais tide gauge a few kilometres east.
 - Today's tide **curve**, drawn with a pure Compose `Canvas` (no charting library) — monochrome to
   match the LightOS theme.
 - Current height + **rising / falling**, the next high/low, and a list of the day's tides.
 - Metres / feet toggle.
-- Aggressive caching: tide predictions don't change intraday, so it fetches at most about once a
-  day and serves the rest from `DataStore`.
+- **Works offline, no API:** tides are computed on the phone from harmonic constants (below), so
+  there's no key, no network and no credits to run out.
+
+## How the tides are computed
+
+Tide is the sum of a few dozen regular astronomical cycles ("constituents"). Each has a fixed
+speed set by the moon and sun; only its size and timing are local.
+[`scripts/tidefit.py`](scripts/tidefit.py) fits 32 of them by least squares to the public hourly
+sea level from the Cascais gauge (UHSLC station 209, 2020-2024) and writes them to
+[`TideConstants.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideConstants.kt).
+[`TideHarmonics.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideHarmonics.kt) evaluates the same
+formula on the device, including the 18.6-year nodal corrections. Heights are above Lowest
+Astronomical Tide (LAT), like a chart.
+
+Accuracy: on years the fit never saw, 6-9 cm RMS against the gauge, most of which is weather
+(wind and pressure surges no tide table can know). The predicted times for 20 Nov 2026 match a
+published Cascais table to within 2-3 minutes. A golden test pins the Kotlin to the script.
+
+To refit (or move to another coast with a UHSLC gauge), see the header of `scripts/tidefit.py`.
+UHSLC's fast-delivery data from October 2025 onward has inconsistent timestamps, so don't fit on it
+until the research-quality release replaces it.
 
 ## Setup
 
-1. **Get a WorldTides API key** (free tier) at <https://www.worldtides.info/apidocs>.
-2. Copy the secrets template and paste your key:
-   ```
-   cp tool/src/main/kotlin/com/harrykeen/tide/TideSecrets.kt.example \
-      tool/src/main/kotlin/com/harrykeen/tide/TideSecrets.kt
-   ```
-   `TideSecrets.kt` is git-ignored — the key never enters version control.
-3. Set your location in `TideStation.kt` (`NAME`, `LATITUDE`, `LONGITUDE`).
-4. Add a GitHub Packages token so Gradle can resolve the SDK's dependencies — either as
+1. Add a GitHub Packages token so Gradle can resolve the SDK's dependencies — either as
    `GITHUB_ACTOR` / `GITHUB_TOKEN` env vars, or `gpr.user` / `gpr.key` in `local.properties`
    (see the SDK notes below).
 
