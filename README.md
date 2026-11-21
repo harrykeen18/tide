@@ -9,34 +9,50 @@ The tool is built on top of the Light SDK (a vendored copy of
 [`lightphone/light-sdk`](https://github.com/lightphone/light-sdk) lives in this repo so it
 compiles standalone). All of the tide-specific code is in the [`tool/`](tool) module.
 
-## What it does (v1)
+## What it does
 
-- One location, Sao Pedro, predicted from the Cascais tide gauge a few kilometres east.
+- Tides for wherever the phone is: it picks the **nearest of 185 tide gauges** worldwide and shows
+  which one and how far away ("Cascais · 3.2 km away"). Before a location is known, or without
+  location permission, it keeps the last gauge (Cascais to start).
 - Today's tide **curve**, drawn with a pure Compose `Canvas` (no charting library) — monochrome to
-  match the LightOS theme.
+  match the LightOS theme, dark by default.
 - Current height + **rising / falling**, the next high/low, and a list of the day's tides.
 - Metres / feet toggle.
 - **Works offline, no API:** tides are computed on the phone from harmonic constants (below), so
   there's no key, no network and no credits to run out.
 
+## Where the location comes from
+
+LightOS, through the SDK's location methods (coarse permission is enough to choose a gauge): the
+phone's current fix if one arrives within ~10 seconds, otherwise the default location set on the
+Light dashboard. The tool holds a location-updates lease only while it waits.
+
 ## How the tides are computed
 
 Tide is the sum of a few dozen regular astronomical cycles ("constituents"). Each has a fixed
 speed set by the moon and sun; only its size and timing are local.
-[`scripts/tidefit.py`](scripts/tidefit.py) fits 32 of them by least squares to the public hourly
-sea level from the Cascais gauge (UHSLC station 209, 2020-2024) and writes them to
-[`TideConstants.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideConstants.kt).
+[`scripts/tidefit.py`](scripts/tidefit.py) fits 32 of them by least squares to each gauge's public
+hourly sea level (UHSLC fast-delivery data, 2020-2024) and writes the whole catalogue to
+[`tide_stations.json`](tool/src/main/assets/tide_stations.json) (~54 KB).
 [`TideHarmonics.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideHarmonics.kt) evaluates the same
-formula on the device, including the 18.6-year nodal corrections. Heights are above Lowest
-Astronomical Tide (LAT), like a chart.
+formula on the device, including the 18.6-year nodal corrections. Heights are above each gauge's
+Lowest Astronomical Tide (LAT), like a chart, and the chart's scale follows the gauge's highest
+astronomical tide.
 
-Accuracy: on years the fit never saw, 6-9 cm RMS against the gauge, most of which is weather
-(wind and pressure surges no tide table can know). The predicted times for 20 Nov 2026 match a
-published Cascais table to within 2-3 minutes. A golden test pins the Kotlin to the script.
+A gauge is only included if its fit holds up on data it never saw (2019 and 2025): no timing offset
+beyond 10 minutes and no jump in error. 185 of 214 candidate gauges pass, with a median error of
+about 9 cm against real readings, most of it weather (wind and pressure surges no tide table can
+know). Where the tide is small (Marseille, the Baltic) weather can matter more than the tide itself.
+For Cascais, the predicted times for 20 Nov 2026 match a published table to within 2-3 minutes. A
+golden test pins the Kotlin to the script.
 
-To refit (or move to another coast with a UHSLC gauge), see the header of `scripts/tidefit.py`.
-UHSLC's fast-delivery data from October 2025 onward has inconsistent timestamps, so don't fit on it
-until the research-quality release replaces it.
+**Coverage is uneven.** UHSLC focuses on ports and islands: Iberia has only Cascais and Ponta
+Delgada, the UK and Ireland only Malin Head and Castletownbere, France Brest and Marseille. Far from
+a gauge the nearest one can be tens of minutes out; the distance on screen is the warning.
+
+To rebuild the catalogue, see the header of `scripts/tidefit.py`. UHSLC's fast-delivery data from
+October 2025 onward has timing faults at some gauges (Cascais included), which is why the fit stops
+at 2024.
 
 ## Setup
 
