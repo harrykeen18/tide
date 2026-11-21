@@ -33,7 +33,7 @@ class TidePredictorTest {
 
     @Test
     fun aRealDayAlternatesHighsAndLowsInsideTheWindow() {
-        val tides = TidePredictor.predict(start, end)
+        val tides = TidePredictor.predict(start, end, TestCatalog.cascais)
 
         // Turns come every ~6.2 h, so 17 h holds 2-3 (this day: 10:52 high, 17:12 low UTC,
         // matching scripts/tidefit.py; the 04:42 low falls just before the window).
@@ -50,12 +50,12 @@ class TidePredictorTest {
 
     @Test
     fun theCurveSpansTheWholeWindow() {
-        val tides = TidePredictor.predict(start, end)
+        val tides = TidePredictor.predict(start, end, TestCatalog.cascais)
 
         assertEquals(start, tides.points.first().epochSeconds)
         assertEquals(end, tides.points.last().epochSeconds)
         assertTrue(tides.covers(start + 3600))
         val mid = start + (end - start) / 2
-        assertEquals(TideHarmonics.heightAboveLat(mid), tides.heightAt(mid)!!, 0.01)
+        assertEquals(TideHarmonics.heightAboveLat(mid, TestCatalog.cascais), tides.heightAt(mid)!!, 0.01)
     }
 }

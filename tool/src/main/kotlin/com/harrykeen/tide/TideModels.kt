@@ -33,6 +33,8 @@ data class StoredTides(
     val windowEndEpoch: Long,
     val extremes: List<TideExtreme> = emptyList(),
     val points: List<TidePoint> = emptyList(),
+    /** Top of the chart's fixed vertical scale, from the gauge's HAT. */
+    val chartMaxM: Double = 3.8,
 ) {
     val isEmpty: Boolean get() = points.isEmpty() && extremes.isEmpty()
 

@@ -53,8 +53,8 @@ fun TideCurve(
     // Fixed vertical scale (datum -> high-water mark) rather than auto-fitting
     // each day, so the wave's amplitude reflects the spring/neap cycle: small at
     // neaps, large at springs, changing continuously day to day.
-    val lo = TideStation.CHART_MIN_M
-    val hi = TideStation.CHART_MAX_M
+    val lo = 0.0 // LAT
+    val hi = tides.chartMaxM
 
     fun xFrac(epoch: Long): Float = window.fractionOf(epoch)
     fun yFrac(height: Double): Float = TideMath.normalize(height, lo, hi)

@@ -25,19 +25,35 @@ sealed interface TideMode {
     data class Error(val message: String) : TideMode
 }
 
+/** Which gauge the tides come from, and how far it is from where the phone is. */
+data class TidePlace(
+    val gaugeName: String,
+    /** Null until the phone has reported a location. */
+    val distanceKm: Double?,
+)
+
 data class TideUiState(
     val mode: TideMode = TideMode.Loading,
     val unit: HeightUnit = HeightUnit.Meters,
+    val place: TidePlace? = null,
 )
 
 private const val PREDICTION_ERROR = "Couldn't work out today's tides. Tap to try again."
 
-class TideViewModel(
+class TideViewModel internal constructor(
     private val dataStore: DataStore<Preferences>,
+    /** Reads and parses the bundled gauge catalogue (see [TideStations]). */
+    private val loadGauges: () -> List<TideGauge>,
 ) : LightViewModel<Unit>() {
+
+    private var gauges: List<TideGauge> = emptyList()
 
     private val _state = MutableStateFlow(TideUiState())
     val state: StateFlow<TideUiState> = _state.asStateFlow()
+
+    /** The gauge being shown; the last one chosen until a location arrives. */
+    private var gauge: TideGauge? = null
+    private var distanceKm: Double? = null
 
     private val errorHandler = CoroutineExceptionHandler { _, _ ->
         _state.update { it.copy(mode = TideMode.Error(PREDICTION_ERROR)) }
@@ -45,7 +61,10 @@ class TideViewModel(
 
     init {
         viewModelScope.launch(Dispatchers.IO + errorHandler) {
-            loadUnit()
+            val prefs = dataStore.data.first()
+            _state.update { it.copy(unit = heightUnitFromStorage(prefs[TidePreferences.HEIGHT_UNIT])) }
+            gauges = loadGauges()
+            gauge = prefs[TidePreferences.GAUGE_ID]?.let { TideStations.byId(gauges, it) } ?: TideStations.default(gauges)
             predictToday()
         }
     }
@@ -54,7 +73,7 @@ class TideViewModel(
         super.onScreenShow(screen)
         // Recompute on every show: it's cheap, and picks up a new day.
         viewModelScope.launch(Dispatchers.Default + errorHandler) {
-            predictToday()
+            if (gauge != null) predictToday()
         }
     }
 
@@ -62,6 +81,23 @@ class TideViewModel(
         viewModelScope.launch(Dispatchers.Default + errorHandler) {
             _state.update { it.copy(mode = TideMode.Loading) }
             predictToday()
+        }
+    }
+
+    /** The phone's position (current fix or dashboard default): switch to the nearest gauge. */
+    fun onLocation(latitude: Double, longitude: Double) {
+        viewModelScope.launch(Dispatchers.Default + errorHandler) {
+            if (gauges.isEmpty()) return@launch
+            val (nearest, km) = TideStations.nearest(gauges, latitude, longitude)
+            val changed = nearest.id != gauge?.id
+            gauge = nearest
+            distanceKm = km
+            if (changed) {
+                dataStore.edit { it[TidePreferences.GAUGE_ID] = nearest.id }
+                predictToday()
+            } else {
+                _state.update { it.copy(place = TidePlace(nearest.name, km)) }
+            }
         }
     }
 
@@ -75,20 +111,16 @@ class TideViewModel(
         }
     }
 
-    private suspend fun loadUnit() {
-        val prefs = dataStore.data.first()
-        val unit = heightUnitFromStorage(prefs[TidePreferences.HEIGHT_UNIT])
-        _state.update { it.copy(unit = unit) }
-    }
-
-    /** Tides are computed on the device from harmonic constants (see [TidePredictor]). */
+    /** Tides are computed on the device from the gauge's harmonic constants (see [TidePredictor]). */
     private fun predictToday() {
+        val current = gauge ?: return
         val window = TideTime.todayWindow()
-        val tides = TidePredictor.predict(window.startEpoch, window.endEpoch)
-        setReady(tides, window, TideTime.nowEpoch())
-    }
-
-    private fun setReady(tides: StoredTides, window: DayWindow, now: Long) {
-        _state.update { it.copy(mode = TideMode.Ready(tides, window, now)) }
+        val tides = TidePredictor.predict(window.startEpoch, window.endEpoch, current)
+        _state.update {
+            it.copy(
+                mode = TideMode.Ready(tides, window, TideTime.nowEpoch()),
+                place = TidePlace(current.name, distanceKm),
+            )
+        }
     }
 }

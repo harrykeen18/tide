@@ -11,21 +11,36 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.Manifest
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
 import com.thelightphone.sdk.SealedLightActivity
+import com.thelightphone.sdk.callRemoteServiceMethod
+import com.thelightphone.sdk.checkPermission
+import com.thelightphone.sdk.rememberPermissionRequestLauncher
+import com.thelightphone.sdk.shared.LightServiceMethod
+import com.thelightphone.sdk.shared.asKotlinResult
+import com.thelightphone.sdk.shared.getOrNull
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.lightClickable
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 
 @InitialScreen
 class TideHomeScreen(sealedActivity: SealedLightActivity) :
@@ -34,13 +49,37 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     override val viewModelClass: Class<TideViewModel>
         get() = TideViewModel::class.java
 
-    override fun createViewModel(): TideViewModel = TideViewModel(lightContext.dataStore)
+    override fun createViewModel(): TideViewModel = TideViewModel(
+        dataStore = lightContext.dataStore,
+        loadGauges = { TideStations.parse(lightContext.readAsset(TideStations.ASSET).decodeToString()) },
+    )
+
+    /** Bumped on every show, so the location is re-read on resume too. */
+    private var showCount by mutableIntStateOf(0)
+
+    override fun willShow() {
+        showCount++
+    }
 
     @Composable
     override fun Content() {
         val ui by viewModel.state.collectAsState()
         // Follow the system light/dark setting.
         val themeColors by LightThemeController.colors.collectAsState()
+        val permissionLauncher = rememberPermissionRequestLauncher(LOCATION_PERMISSION)
+
+        // Pick the gauge nearest the phone. Without permission or a fix it
+        // keeps the last gauge (Cascais to start), so tides always show.
+        LaunchedEffect(showCount) {
+            val granted = checkPermission(LOCATION_PERMISSION).asKotlinResult
+                .map { it.permissionResult == LightServiceMethod.GetPermission.Result.Granted }
+                .getOrDefault(false)
+            if (!granted) {
+                if (showCount <= 1) permissionLauncher?.launch()
+                return@LaunchedEffect
+            }
+            lightOsLocation()?.let { (lat, lon) -> viewModel.onLocation(lat, lon) }
+        }
 
         LightTheme(colors = themeColors) {
             Column(
@@ -50,7 +89,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
                     .padding(24.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
-                Header(unit = ui.unit)
+                Header(unit = ui.unit, place = ui.place)
                 Spacer(Modifier.height(16.dp))
 
                 when (val mode = ui.mode) {
@@ -78,7 +117,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     }
 
     @Composable
-    private fun Header(unit: HeightUnit) {
+    private fun Header(unit: HeightUnit, place: TidePlace?) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -86,7 +125,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         ) {
             Column {
                 LightText("Tides", LightTextVariant.Subheading)
-                LightText(TideStation.NAME, LightTextVariant.Detail, lighten = true)
+                place?.let { LightText(placeLabel(it), LightTextVariant.Detail, lighten = true) }
             }
             LightText(
                 text = if (unit == HeightUnit.Meters) "m" else "ft",
@@ -156,3 +195,40 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         }
     }
 }
+
+private const val LOCATION_PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
+
+/** "Cascais · 3 km away", or just the gauge before a location is known. */
+internal fun placeLabel(place: TidePlace): String {
+    val km = place.distanceKm ?: return place.gaugeName
+    val distance = if (km < 10) "%.1f km".format(km) else "${km.roundToInt()} km"
+    return "${place.gaugeName} · $distance away"
+}
+
+/**
+ * The phone's position from LightOS: a current fix if one arrives within a few
+ * seconds, else the default location set on the Light dashboard. Holds a
+ * location-updates lease only while waiting, and always gives it back.
+ */
+private suspend fun lightOsLocation(): Pair<Double, Double>? {
+    try {
+        callRemoteServiceMethod(LightServiceMethod.RequestLocationUpdates, Unit)
+        repeat(LOCATION_WAIT_SECONDS) {
+            val fix = callRemoteServiceMethod(LightServiceMethod.GetCurrentLocation, Unit).getOrNull()
+            val lat = fix?.latitude
+            val lon = fix?.longitude
+            if (lat != null && lon != null) return lat to lon
+            delay(1.seconds)
+        }
+    } finally {
+        withContext(NonCancellable) {
+            callRemoteServiceMethod(LightServiceMethod.ReleaseLocationUpdates, Unit)
+        }
+    }
+    val home = callRemoteServiceMethod(LightServiceMethod.GetDefaultLocation, Unit).getOrNull()
+    val lat = home?.latitude ?: return null
+    val lon = home.longitude ?: return null
+    return lat to lon
+}
+
+private const val LOCATION_WAIT_SECONDS = 10

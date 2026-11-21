@@ -10,7 +10,7 @@ import kotlin.math.sin
  * one per tidal constituent, each with its own astronomical speed.
  *
  * This mirrors `scripts/tidefit.py` term for term (astro, base_nodal,
- * arguments). The constants in [TideConstants] were fitted with that exact
+ * arguments). Each [TideGauge]'s constants were fitted with that exact
  * formulation, so phase conventions cancel out; only the speeds (Doodson
  * numbers) and nodal corrections have to be right, and the golden test pins
  * this port to the script's output.
@@ -58,8 +58,8 @@ internal object TideHarmonics {
     /** 2000-01-01T12:00Z, the epoch the astronomical arguments count from. */
     private const val J2000_EPOCH_SECONDS = 946_728_000L
 
-    /** Height above LAT, in metres, at [epochSeconds] (UTC). */
-    fun heightAboveLat(epochSeconds: Long, constants: List<TideConstants.Constant> = TideConstants.CONSTANTS): Double {
+    /** Height above the gauge's LAT, in metres, at [epochSeconds] (UTC). */
+    fun heightAboveLat(epochSeconds: Long, gauge: TideGauge): Double {
         val days = (epochSeconds - J2000_EPOCH_SECONDS) / 86_400.0
         val t = days / 36_525.0
         val s = 218.3165 + 481_267.8813 * t
@@ -72,7 +72,7 @@ internal object TideHarmonics {
         val args = doubleArrayOf(tau, s, h, p, -n, p1)
         val nodal = baseNodal(n)
 
-        var height = TideConstants.Z0_ABOVE_LAT_M
+        var height = gauge.z0AboveLatM
         CONSTITUENTS.forEachIndexed { i, con ->
             var v = 0.0
             for (k in 0 until 6) v += con.doodson[k] * args[k]
@@ -83,8 +83,7 @@ internal object TideHarmonics {
                 f *= bf.pow(abs(power))
                 u += power * bu
             }
-            val constant = constants[i]
-            height += f * constant.amplitudeM * cos(Math.toRadians(v + u - constant.phaseDeg))
+            height += f * gauge.amplitudesM[i] * cos(Math.toRadians(v + u - gauge.phasesDeg[i]))
         }
         return height
     }

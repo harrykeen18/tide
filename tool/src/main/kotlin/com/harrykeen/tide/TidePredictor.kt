@@ -16,23 +16,31 @@ internal object TidePredictor {
     fun predict(
         windowStartEpoch: Long,
         windowEndEpoch: Long,
-        height: (Long) -> Double = TideHarmonics::heightAboveLat,
+        gauge: TideGauge,
+        height: (Long) -> Double = { TideHarmonics.heightAboveLat(it, gauge) },
     ): StoredTides {
         val points = (windowStartEpoch..windowEndEpoch step STEP_SECONDS)
             .map { TidePoint(it, height(it)) }
             .let { if (it.last().epochSeconds < windowEndEpoch) it + TidePoint(windowEndEpoch, height(windowEndEpoch)) else it }
 
         return StoredTides(
-            stationName = TideStation.NAME,
-            latitude = TideStation.LATITUDE,
-            longitude = TideStation.LONGITUDE,
+            stationName = gauge.name,
+            latitude = gauge.latitude,
+            longitude = gauge.longitude,
             fetchedAtEpoch = TideTime.nowEpoch(),
             windowStartEpoch = windowStartEpoch,
             windowEndEpoch = windowEndEpoch,
             extremes = extremes(windowStartEpoch, windowEndEpoch, height),
             points = points,
+            chartMaxM = chartCeiling(gauge.hatAboveLatM),
         )
     }
+
+    /**
+     * The chart's fixed top: just above the gauge's highest astronomical tide,
+     * so springs fill it and neaps visibly don't.
+     */
+    fun chartCeiling(hatM: Double): Double = (hatM * 1.05).coerceAtLeast(0.3)
 
     /**
      * High and low waters inside the window: find where the coarse series

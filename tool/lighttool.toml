@@ -3,8 +3,8 @@ id = "com.harrykeen.tide"
 label = "Tides"
 versionCode = 2
 versionName = "0.1.1"
-# Tides are computed on the device from harmonic constants; no network needed.
-permissions = []
+# Tides are computed on the device; coarse location only picks the nearest gauge.
+permissions = ["android.permission.ACCESS_COARSE_LOCATION"]
 # Emulator: com.thelightphone.sdk.emulator (also pass -DlightSdk.allowAltServerPackage=true)
 # serverPackage = "com.thelightphone.sdk.emulator"
 serverPackage = "com.lightos"
