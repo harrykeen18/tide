@@ -11,7 +11,7 @@ compiles standalone). All of the tide-specific code is in the [`tool/`](tool) mo
 
 ## What it does
 
-- Tides for wherever the phone is: it picks the **nearest of 185 tide gauges** worldwide and shows
+- Tides for wherever the phone is: it picks the **nearest of 734 tide gauges** worldwide and shows
   which one and how far away ("Cascais · 3.2 km away"). Before a location is known, or without
   location permission, it keeps the last gauge (Cascais to start).
 - Today's tide **curve**, drawn with a pure Compose `Canvas` (no charting library) — monochrome to
@@ -32,25 +32,42 @@ Light dashboard. The tool holds a location-updates lease only while it waits.
 Tide is the sum of a few dozen regular astronomical cycles ("constituents"). Each has a fixed
 speed set by the moon and sun; only its size and timing are local.
 [`scripts/tidefit.py`](scripts/tidefit.py) fits 32 of them by least squares to each gauge's public
-hourly sea level (UHSLC fast-delivery data, 2020-2024) and writes the whole catalogue to
-[`tide_stations.json`](tool/src/main/assets/tide_stations.json) (~54 KB).
+hourly water levels and writes the whole catalogue to
+[`tide_stations.json`](tool/src/main/assets/tide_stations.json) (~220 KB). The levels come from
+three feeds, downloaded by [`scripts/fetch_sources.py`](scripts/fetch_sources.py):
+
+| Feed | Gauges used | What it is |
+|---|---|---|
+| UHSLC fast-delivery | 145 | the global ports-and-islands network, observed levels |
+| EMODnet Physics | 550 | Europe's national networks (via Copernicus) plus IOC's feed, observed levels |
+| NOAA CO-OPS | 39 | NOAA's own predictions for US stations (more to fetch; see below) |
+
+Where two feeds have a gauge within 1.5 km of each other, the better-checked one is kept.
 [`TideHarmonics.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideHarmonics.kt) evaluates the same
 formula on the device, including the 18.6-year nodal corrections. Heights are above each gauge's
 Lowest Astronomical Tide (LAT), like a chart, and the chart's scale follows the gauge's highest
 astronomical tide.
 
-A gauge is only included if its fit holds up on data it never saw (2019 and 2025): no timing offset
-beyond 10 minutes and no jump in error. 185 of 214 candidate gauges pass, with a median error of
-about 9 cm against real readings, most of it weather (wind and pressure surges no tide table can
-know). Where the tide is small (Marseille, the Baltic) weather can matter more than the tide itself.
+A gauge is only included if its fit holds up on data it never saw (2019 and 2025, or the gauge's own
+latest fifth when those are missing): no timing offset beyond 10 minutes, no jump in error, error
+under 35 cm, at least ~14 months of readings and a tide of at least 10 cm. 917 of 1,800 candidate
+series pass (734 after de-duplication), with a median error of about 11 cm against real readings,
+most of it weather (wind and pressure surges no tide table can know). Where the tide is small (Marseille, the Baltic) weather can matter more than the tide itself.
 For Cascais, the predicted times for 20 Nov 2026 match a published table to within 2-3 minutes. A
 golden test pins the Kotlin to the script.
 
-**Coverage is uneven.** UHSLC focuses on ports and islands: Iberia has only Cascais and Ponta
-Delgada, the UK and Ireland only Malin Head and Castletownbere, France Brest and Marseille. Far from
-a gauge the nearest one can be tens of minutes out; the distance on screen is the warning.
+**Coverage** is now dense along most of Europe's coasts (Leixões for Porto, Bilbao, Newhaven for
+Brighton, Saint-Malo, the Severn), across Japan, Australia and the Pacific islands. Gaps remain:
+the Algarve's nearest gauge is Sines, about 95 km from Lagos, and the US mostly waits on the NOAA
+fetch. Far from a gauge the prediction can be tens of minutes out; the distance on screen is the
+warning.
 
-To rebuild the catalogue, see the header of `scripts/tidefit.py`. UHSLC's fast-delivery data from
+NOAA rate-limits its API: `fetch_sources.py noaa` makes one request at a time, stops after repeated
+refusals and resumes where it left off when re-run.
+
+To rebuild the catalogue, see the headers of `scripts/fetch_sources.py` and `scripts/tidefit.py`.
+EMODnet data is CC-BY-SA (EMODnet Physics); NOAA's is public domain; UHSLC's is free to use with
+attribution (University of Hawaii Sea Level Center). UHSLC's fast-delivery data from
 October 2025 onward has timing faults at some gauges (Cascais included), which is why the fit stops
 at 2024.
 
