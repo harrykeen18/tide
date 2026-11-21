@@ -28,7 +28,11 @@ import urllib.parse
 import urllib.request
 
 UA = {"User-Agent": "lightphone-tide-catalogue/1.0 (personal, non-commercial)"}
-YEARS = range(2020, 2026)  # NOAA predictions are clean, so 2020-2025 all count
+# NOAA predictions are weather-free, so two fit years plus 2025 to check are plenty,
+# and fewer requests keeps us well inside NOAA's rate limits.
+NOAA_YEARS = range(2023, 2026)
+NOAA_PAUSE_S = 1.0
+NOAA_MAX_REFUSALS = 5  # consecutive 403s: we're being rate-limited, so stop and resume later
 
 
 def get(url, timeout=300, tries=4):
@@ -39,6 +43,8 @@ def get(url, timeout=300, tries=4):
         except urllib.error.HTTPError as e:
             if e.code in (400, 404):
                 return None  # no data for this request
+            if e.code == 403:
+                raise  # refused (rate limit): don't retry, let the caller back off
             if attempt == tries - 1:
                 raise
         except Exception:
@@ -58,19 +64,31 @@ def noaa(out):
     os.makedirs(f"{out}/series", exist_ok=True)
     meta = json.loads(get("https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=harcon"))
     stations = meta["stations"]
+    refusals = 0
 
     def one(s):
+        nonlocal refusals
+        if refusals >= NOAA_MAX_REFUSALS:
+            raise RuntimeError("skipped: NOAA is refusing requests; re-run later to resume")
         sid = s["id"]
         path = f"{out}/series/noaa_{sid}.csv"
         if not os.path.exists(path):
             rows = []
-            for y in YEARS:
+            for y in NOAA_YEARS:
                 q = urllib.parse.urlencode({
                     "product": "predictions", "station": sid, "begin_date": f"{y}0101", "end_date": f"{y}1231",
                     "datum": "MSL", "time_zone": "gmt", "units": "metric", "interval": "h", "format": "json",
                     "application": "lightphone_tide_catalogue",
                 })
-                body = get(f"https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?{q}")
+                try:
+                    body = get(f"https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?{q}")
+                    refusals = 0
+                except urllib.error.HTTPError as e:
+                    if e.code == 403:
+                        refusals += 1
+                    raise
+                finally:
+                    time.sleep(NOAA_PAUSE_S)
                 preds = json.loads(body).get("predictions", []) if body else []
                 for p in preds:
                     t = dt.datetime.strptime(p["t"], "%Y-%m-%d %H:%M").replace(tzinfo=dt.timezone.utc)
@@ -81,8 +99,11 @@ def noaa(out):
                 "lat": float(s["lat"]), "lon": float(s["lng"]), "source": "noaa",
                 "file": os.path.basename(path), "rows": n}
 
-    manifest = run(stations, one, workers=4)
-    json.dump(manifest, open(f"{out}/manifest.json", "w"), indent=0)
+    # Merge with any earlier manifest so an interrupted run resumes cleanly.
+    path = f"{out}/manifest.json"
+    previous = {m["key"]: m for m in json.load(open(path))} if os.path.exists(path) else {}
+    previous.update({m["key"]: m for m in run(stations, one, workers=1)})
+    json.dump(list(previous.values()), open(path, "w"), indent=0)
 
 
 # --- EMODnet -----------------------------------------------------------------
