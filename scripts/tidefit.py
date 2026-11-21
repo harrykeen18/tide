@@ -77,10 +77,11 @@ VAL_START, VAL_END = dt.datetime(2025, 1, 1, tzinfo=UTC), dt.datetime(2025, 9, 1
 
 # A station makes the catalogue only if it clears all of these.
 MIN_FIT_YEARS = 2
-MIN_FIT_POINTS = 15_000
+MIN_FIT_POINTS = 10_000            # ~14 months: enough to separate the annual cycle (Sa)
 MAX_LAG_MINUTES = 10              # held-out timing offset
 MAX_HELD_OUT_ERROR_RATIO = 1.5    # held-out RMS vs fit RMS (+1 cm), i.e. it generalises
 MIN_RANGE_M = 0.10                # below this there's effectively no tide to show
+MAX_ERROR_M = 0.35                # fit or held-out RMS above this: the series is junk, not tide
 
 
 def astro(days):
@@ -248,6 +249,8 @@ def fit_series(days, h):
     ok, why = True, ""
     if "val_rms_m" not in report:
         ok, why = False, "no held-out data to check against"
+    elif max(report["fit_rms_m"], report["val_rms_m"]) > MAX_ERROR_M:
+        ok, why = False, f"error too large ({report['fit_rms_m']} m fit, {report['val_rms_m']} m held out)"
     elif report["val_rms_m"] > MAX_HELD_OUT_ERROR_RATIO * report["fit_rms_m"] + 0.01:
         ok, why = False, f"held-out error {report['val_rms_m']} m vs fit {report['fit_rms_m']} m"
     elif abs(report["val_lag_min"]) > MAX_LAG_MINUTES:

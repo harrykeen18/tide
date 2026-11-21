@@ -117,6 +117,8 @@ def emodnet(out):
     body = get(f"{ERDDAP}.csv?PLATFORMCODE,SOURCE,latitude,longitude"
                "&time%3E=2024-06-01T00:00:00Z&time%3C=2024-06-01T02:00:00Z&distinct()")
     rows = list(csv.reader(io.StringIO(body.decode())))[2:]
+    # IOC's raw-feed platforms arrive as codes ("vig2", "IOC-ista"); its station list has the names.
+    ioc = {s["Code"]: s for s in json.loads(get("https://www.ioc-sealevelmonitoring.org/service.php?query=stationlist"))}
     platforms = {}
     for code, source, lat, lon in rows:
         if lat in ("", "NaN") or code in platforms:
@@ -143,12 +145,33 @@ def emodnet(out):
                     keep.append((ts, h))  # exact times; readings aren't always on the hour
             save(path, keep)
         n = sum(1 for _ in open(path))
-        return {"key": f"emodnet:{code}", "name": pretty(code), "country": "",
+        info = ioc.get(code.removeprefix("IOC-")) if p["source"] == "ioc" else None
+        if info and info.get("Location"):
+            name = ioc_name(info["Location"])
+        elif sum(c.isalpha() for c in code) >= 3:
+            name = pretty(code)
+        else:
+            # National-network platforms with only a number: borrow the nearest IOC station's name.
+            near = min(ioc.values(), key=lambda s: (s["Lat"] - p["lat"]) ** 2 + ((s["Lon"] - p["lon"]) * 0.8) ** 2)
+            close = abs(near["Lat"] - p["lat"]) < 0.14 and abs(near["Lon"] - p["lon"]) < 0.18  # ~15 km
+            name = ioc_name(near["Location"]) if close else f"Gauge {code}"
+            info = near if close else None
+        country = (info or {}).get("country") or ""
+        return {"key": f"emodnet:{code}", "name": name, "country": country,
                 "lat": p["lat"], "lon": p["lon"], "source": f"emodnet/{p['source']}",
                 "file": os.path.basename(path), "rows": n}
 
     manifest = run(list(platforms.values()), one, workers=4)
     json.dump(manifest, open(f"{out}/manifest.json", "w"), indent=0)
+
+
+def ioc_name(location):
+    """'Atlantic_City_Nj' -> 'Atlantic City NJ' (a trailing two-letter state/country code stays upper)."""
+    parts = location.strip().replace("_", " ").split()
+    parts = [w.capitalize() for w in parts]
+    if len(parts) > 1 and len(parts[-1]) == 2:
+        parts[-1] = parts[-1].upper()
+    return " ".join(parts)
 
 
 def pretty(code):
