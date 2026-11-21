@@ -1,4 +1,4 @@
-"""Harmonic analysis of UHSLC hourly sea level, one station or the whole catalogue.
+"""Harmonic analysis of hourly water levels, one station or the whole catalogue.
 
 Fits tidal constituents by least squares using exactly the formulation the
 tool uses on the phone (TideHarmonics.kt mirrors astro/base_nodal/arguments
@@ -9,11 +9,14 @@ the constants over a full nodal cycle, so each gauge's own datum never matters.
     python3 -m venv venv && venv/bin/pip install numpy
     # one station (prints its report)
     venv/bin/python tidefit.py station h209.csv
-    # every station: meta.geojson + a directory of hNNN.csv files
-    venv/bin/python tidefit.py catalog meta.geojson hourly/ out/
+    # the catalogue: UHSLC (meta.geojson + hNNN.csv files) plus fetch_sources.py manifests
+    venv/bin/python tidefit.py catalog --uhslc meta.geojson hourly/ \
+        --manifest noaa/manifest.json --manifest emodnet/manifest.json out/
 
-Data: https://uhslc.soest.hawaii.edu/data/meta.geojson and
+UHSLC: https://uhslc.soest.hawaii.edu/data/meta.geojson and
 https://uhslc.soest.hawaii.edu/data/csv/fast/hourly/hNNN.csv (hour, mm, -32767 = gap).
+NOAA and EMODnet series come from fetch_sources.py. Gauges from different
+feeds within 1.5 km of each other are de-duplicated, keeping the best-checked.
 
 UHSLC's fast-delivery data can carry timing faults (Cascais drifts 10-50 min
 from Oct 2025), so the fit uses 2020-2024, drops years that fit badly, and a
@@ -77,6 +80,7 @@ MIN_FIT_YEARS = 2
 MIN_FIT_POINTS = 15_000
 MAX_LAG_MINUTES = 10              # held-out timing offset
 MAX_HELD_OUT_ERROR_RATIO = 1.5    # held-out RMS vs fit RMS (+1 cm), i.e. it generalises
+MIN_RANGE_M = 0.10                # below this there's effectively no tide to show
 
 
 def astro(days):
@@ -137,28 +141,37 @@ def to_days(t):
 
 
 def year_of(days):
-    return np.array([(J2000 + dt.timedelta(days=float(d))).year for d in days])
+    t = np.datetime64("2000-01-01T12:00:00") + (np.asarray(days) * 86400).astype("timedelta64[s]")
+    return t.astype("datetime64[Y]").astype(int) + 1970
 
 
-def load(path):
+def load_uhslc(path):
+    """UHSLC fast-delivery CSV: year, month, day, hour, mm (-32767 = gap)."""
     days, h = [], []
-    lo, hi = to_days(dt.datetime(2019, 1, 1, tzinfo=UTC)), to_days(VAL_END)
     with open(path) as fh:
         for row in csv.reader(fh):
-            if len(row) < 5 or int(row[4]) == -32767:
+            if len(row) < 5 or int(row[4]) == -32767 or int(row[0]) < 2019:
                 continue
-            d = to_days(dt.datetime(int(row[0]), int(row[1]), int(row[2]), int(row[3]), tzinfo=UTC))
-            if lo <= d < hi:
-                days.append(d)
-                h.append(int(row[4]) / 1000.0)
+            days.append(to_days(dt.datetime(int(row[0]), int(row[1]), int(row[2]), int(row[3]), tzinfo=UTC)))
+            h.append(int(row[4]) / 1000.0)
     return np.array(days), np.array(h)
+
+
+def load_series(path):
+    """fetch_sources.py CSV: epoch_seconds, metres. Duplicate times are averaged."""
+    raw = np.loadtxt(path, delimiter=",", ndmin=2) if os.path.getsize(path) else np.empty((0, 2))
+    if not len(raw):
+        return np.array([]), np.array([])
+    t, inv = np.unique(raw[:, 0], return_inverse=True)
+    h = np.bincount(inv, weights=raw[:, 1]) / np.bincount(inv)
+    return (t - 946_728_000) / 86400.0, h
 
 
 def solve(d, h):
     """Least squares with one mean level per calendar year (absorbs datum shifts)."""
     arg, f = arguments(d)
     years = year_of(d)
-    uniq = sorted(set(years))
+    uniq = sorted(set(years.tolist()))
     means = [(years == y).astype(float) for y in uniq]
     A = np.vstack(means + [fk * np.cos(ak) for ak, fk in zip(arg, f)] + [fk * np.sin(ak) for ak, fk in zip(arg, f)]).T
     x, *_ = np.linalg.lstsq(A, h, rcond=None)
@@ -169,22 +182,37 @@ def solve(d, h):
 
 
 def residual(d, h, level, amp, pha):
-    lv = np.array([level.get(y, np.nan) for y in year_of(d)])
+    lv = np.array([level.get(y, np.nan) for y in year_of(d).tolist()])
     return h - lv - tide(d, amp, pha)
 
 
-def fit_station(path):
-    days, h = load(path)
+def fit_series(days, h):
+    """Fit, check on held-out data, and derive LAT/HAT for one station's series."""
+    keep_window = (days >= to_days(dt.datetime(2019, 1, 1, tzinfo=UTC))) & (days < to_days(VAL_END))
+    days, h = days[keep_window], h[keep_window]
+    order = np.argsort(days)
+    days, h = days[order], h[order]
+
+    # Fit on 2020-2024; check on what's outside it. A station with too little
+    # outside (e.g. its feed stopped in late 2024) is checked on its own most
+    # recent fifth instead, so it can still be verified.
     in_fit = (days >= to_days(FIT_START)) & (days < to_days(FIT_END))
+    held = ~in_fit
+    if held.sum() < 2000 and in_fit.sum() > MIN_FIT_POINTS:
+        cut = days[in_fit][int(in_fit.sum() * 0.8)]
+        held = days >= cut
+        in_fit = in_fit & ~held
     d, x = days[in_fit], h[in_fit]
     if len(d) < MIN_FIT_POINTS:
-        return {"ok": False, "why": f"only {len(d)} hourly points in 2020-2024"}
+        return {"ok": False, "why": f"only {len(d)} hourly points to fit"}
 
     level, amp, pha = solve(d, x)
     r = residual(d, x, level, amp, pha)
     keep = np.abs(r) < 4 * r.std()                       # gauge spikes
     years = year_of(d)
-    rms = {y: r[keep & (years == y)].std() for y in set(years) if (keep & (years == y)).sum() > 2000}
+    rms = {y: r[keep & (years == y)].std() for y in set(years.tolist()) if (keep & (years == y)).sum() > 2000}
+    if not rms:
+        return {"ok": False, "why": "0 usable years"}
     good_years = {y for y, v in rms.items() if v < 2.0 * np.median(list(rms.values()))}  # faulty years
     keep &= np.isin(years, list(good_years))
     if len(good_years) < MIN_FIT_YEARS or keep.sum() < MIN_FIT_POINTS:
@@ -192,27 +220,25 @@ def fit_station(path):
     level, amp, pha = solve(d[keep], x[keep])
     fit_rms = residual(d[keep], x[keep], level, amp, pha).std()
 
-    # Held-out check on 2025 (and 2019 when present): skill and timing.
-    held = (days >= to_days(VAL_START)) | (days < to_days(FIT_START))
     vd, vh = days[held], h[held]
     report = {"fit_years": sorted(int(y) for y in good_years), "fit_rms_m": round(float(fit_rms), 4)}
     if len(vd) > 2000:
         vh = vh - np.mean(vh)
         def err(lag_min):
-            p = tide(vd - lag_min / 1440, amp, pha)
-            res = vh - p
+            res = vh - tide(vd - lag_min / 1440, amp, pha)
             return (res - res.mean()).std()
         lag = min(range(-60, 61, 5), key=err)
         res_std = err(0)
         report.update({
             "val_points": int(len(vd)), "val_rms_m": round(float(res_std), 4),
-            "val_skill": round(float(1 - res_std ** 2 / vh.var()), 4), "val_lag_min": lag,
+            "val_skill": round(float(1 - res_std ** 2 / vh.var()), 4) if vh.var() > 0 else 0.0,
+            "val_lag_min": lag,
         })
     else:
         report.update({"val_points": int(len(vd))})
 
     # LAT/HAT over a full 18.61-year nodal cycle.
-    grid = np.arange(to_days(dt.datetime(2020, 1, 1, tzinfo=UTC)), to_days(dt.datetime(2039, 1, 1, tzinfo=UTC)), 15 / 1440)
+    grid = np.arange(to_days(dt.datetime(2020, 1, 1, tzinfo=UTC)), to_days(dt.datetime(2039, 1, 1, tzinfo=UTC)), 20 / 1440)
     lo, hi = np.inf, -np.inf
     for chunk in np.array_split(grid, 20):
         p = tide(chunk, amp, pha)
@@ -220,48 +246,108 @@ def fit_station(path):
     report.update({"z0_above_lat_m": round(float(-lo), 4), "hat_above_lat_m": round(float(hi - lo), 4)})
 
     ok, why = True, ""
-    if "val_skill" not in report:
+    if "val_rms_m" not in report:
         ok, why = False, "no held-out data to check against"
     elif report["val_rms_m"] > MAX_HELD_OUT_ERROR_RATIO * report["fit_rms_m"] + 0.01:
         ok, why = False, f"held-out error {report['val_rms_m']} m vs fit {report['fit_rms_m']} m"
     elif abs(report["val_lag_min"]) > MAX_LAG_MINUTES:
         ok, why = False, f"held-out timing off by {report['val_lag_min']} min"
+    elif report["hat_above_lat_m"] < MIN_RANGE_M:
+        ok, why = False, f"almost no tide ({report['hat_above_lat_m']} m range)"
     return {"ok": ok, "why": why, "amp": amp, "pha": pha, "z0_above_lat": -lo, "report": report}
 
 
-def heights_above_lat(days, station):
-    return station["z0_above_lat"] + tide(days, station["amp"], station["pha"])
+def fit_station(path):
+    return fit_series(*load_uhslc(path))
 
 
-def catalog(meta_path, hourly_dir, out_dir):
+# --- catalogue ----------------------------------------------------------------
+
+def uhslc_entries(meta_path, hourly_dir):
     meta = {f["properties"]["uhslc_id"]: f for f in json.load(open(meta_path))["features"]}
-    rows, report, fits = [], [], {}
+    out = []
     for name in sorted(os.listdir(hourly_dir)):
-        if not (name.startswith("h") and name.endswith(".csv")):
-            continue
-        sid = int(name[1:4])
-        props = meta[sid]["properties"]
-        lon, lat = meta[sid]["geometry"]["coordinates"]
-        try:
-            res = fit_station(os.path.join(hourly_dir, name))
-        except Exception as e:  # one bad file shouldn't sink the catalogue
-            res = {"ok": False, "why": f"error: {e}"}
-        report.append({"id": sid, "name": props["name"], "country": props.get("country_code_alpha", ""),
-                       "lat": lat, "lon": lon, "ok": res["ok"], "why": res["why"], **res.get("report", {})})
-        print(f'{sid:4d} {props["name"][:24]:24s} {"OK " if res["ok"] else "-- "} {res["why"] or res["report"].get("val_rms_m", "")}', flush=True)
-        if "amp" in res:  # every fit, kept or not, so the gate can be revisited without refitting
-            fits[sid] = {"z0_above_lat": res["z0_above_lat"], "amp": res["amp"].tolist(),
-                         "pha": res["pha"].tolist(), "ok": res["ok"], "why": res["why"], "report": res["report"]}
-        if res["ok"]:
-            rows.append([
-                sid, props["name"], props.get("country_code_alpha", ""), round(lat, 4), round(lon, 4),
-                int(round(res["z0_above_lat"] * 1000)), int(round(res["report"]["hat_above_lat_m"] * 1000)),
-                [int(round(a * 1000)) for a in res["amp"]], [int(round(p * 10)) for p in res["pha"]],
-                int(round(res["report"]["val_rms_m"] * 1000)),
-            ])
+        if name.startswith("h") and name.endswith(".csv"):
+            sid = int(name[1:4])
+            props = meta[sid]["properties"]
+            lon, lat = meta[sid]["geometry"]["coordinates"]
+            out.append({"key": f"uhslc:{sid}", "name": props["name"], "country": props.get("country_code_alpha", ""),
+                        "lat": lat, "lon": lon, "source": "uhslc", "path": os.path.join(hourly_dir, name)})
+    return out
+
+
+def manifest_entries(manifest_path):
+    base = os.path.join(os.path.dirname(manifest_path), "series")
+    return [{**e, "path": os.path.join(base, e["file"])} for e in json.load(open(manifest_path)) if e.get("rows", 1) > 0]
+
+
+def _fit_entry(e):
+    try:
+        series = load_uhslc(e["path"]) if e["source"] == "uhslc" else load_series(e["path"])
+        res = fit_series(*series)
+    except Exception as ex:  # one bad file shouldn't sink the catalogue
+        res = {"ok": False, "why": f"error: {ex}"}
+    if "amp" in res:
+        res["amp"], res["pha"] = res["amp"].tolist(), res["pha"].tolist()
+    return e, res
+
+
+def dedupe(kept, radius_km=1.5):
+    """Where gauges from different feeds sit within radius_km, keep the best-checked one."""
+    kept = sorted(kept, key=lambda er: er[1]["report"]["val_rms_m"])
+    chosen = []
+    for e, res in kept:
+        if all(haversine_km(e["lat"], e["lon"], c["lat"], c["lon"]) > radius_km for c, _ in chosen):
+            chosen.append((e, res))
+    return chosen
+
+
+def haversine_km(lat1, lon1, lat2, lon2):
+    p1, p2 = np.radians(lat1), np.radians(lat2)
+    a = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(np.radians(lon2 - lon1) / 2) ** 2
+    return 2 * 6371 * np.arcsin(np.sqrt(min(1.0, a)))
+
+
+def catalog(args):
+    """catalog --uhslc META HOURLY_DIR [--manifest M.json ...] OUT_DIR"""
+    import multiprocessing as mp
+    entries, i = [], 0
+    while i < len(args) - 1:
+        if args[i] == "--uhslc":
+            entries += uhslc_entries(args[i + 1], args[i + 2]); i += 3
+        elif args[i] == "--manifest":
+            entries += manifest_entries(args[i + 1]); i += 2
+        else:
+            raise SystemExit(f"unexpected argument {args[i]}")
+    out_dir = args[-1]
+    print(f"fitting {len(entries)} series", flush=True)
+
+    results = []
+    with mp.Pool(max(1, (os.cpu_count() or 2) - 1)) as pool:
+        for n, (e, res) in enumerate(pool.imap_unordered(_fit_entry, entries, chunksize=4), 1):
+            results.append((e, res))
+            if n % 100 == 0:
+                print(f"{n}/{len(entries)} fitted, {sum(r['ok'] for _, r in results)} pass", flush=True)
+
+    passed = [(e, r) for e, r in results if r["ok"]]
+    chosen = dedupe(passed)
+    chosen_keys = {e["key"] for e, _ in chosen}
+    report = []
+    for e, r in results:
+        status = "used" if e["key"] in chosen_keys else ("duplicate" if r["ok"] else "rejected")
+        report.append({"key": e["key"], "name": e["name"], "country": e["country"], "lat": e["lat"], "lon": e["lon"],
+                       "source": e["source"], "status": status, "why": r["why"], **r.get("report", {})})
+    rows = [[
+        e["key"], e["name"], e["country"], round(e["lat"], 4), round(e["lon"], 4),
+        int(round(r["z0_above_lat"] * 1000)), int(round(r["report"]["hat_above_lat_m"] * 1000)),
+        [int(round(a * 1000)) for a in r["amp"]], [int(round(p * 10)) for p in r["pha"]],
+        int(round(r["report"]["val_rms_m"] * 1000)),
+    ] for e, r in sorted(chosen, key=lambda er: er[0]["key"])]
+
     os.makedirs(out_dir, exist_ok=True)
     asset = {
-        "source": "UHSLC fast-delivery hourly sea level, fitted 2020-2024 by scripts/tidefit.py",
+        "source": "Fitted by scripts/tidefit.py from UHSLC (fast-delivery), NOAA CO-OPS (predictions) "
+                  "and EMODnet Physics (CC-BY-SA) hourly water levels",
         "fields": ["id", "name", "country", "lat", "lon", "z0_above_lat_mm", "hat_above_lat_mm",
                    "amp_mm", "phase_decideg", "check_rms_mm"],
         "constituents": [c[0] for c in CONSTITUENTS],
@@ -269,8 +355,11 @@ def catalog(meta_path, hourly_dir, out_dir):
     }
     json.dump(asset, open(os.path.join(out_dir, "tide_stations.json"), "w"), separators=(",", ":"), ensure_ascii=False)
     json.dump(report, open(os.path.join(out_dir, "fit_report.json"), "w"), indent=1)
-    json.dump(fits, open(os.path.join(out_dir, "fits_all.json"), "w"))
-    print(f"{len(rows)} of {len(report)} stations kept")
+    json.dump({e["key"]: r for e, r in results if "amp" in r}, open(os.path.join(out_dir, "fits_all.json"), "w"))
+    from collections import Counter
+    print(f"{len(rows)} gauges in the catalogue from {len(entries)} series "
+          f"({len(passed)} passed, {len(passed) - len(rows)} duplicates dropped)")
+    print("by source:", dict(Counter(e["source"].split("/")[0] for e, _ in chosen)))
 
 
 def main():
@@ -280,7 +369,7 @@ def main():
         for name, a, p in sorted(zip([c[0] for c in CONSTITUENTS], res["amp"], res["pha"]), key=lambda c: -c[1])[:8]:
             print(f"{name:5s} {a:.4f} m {p:7.2f}°")
     else:
-        catalog(*sys.argv[2:5])
+        catalog(sys.argv[2:])
 
 
 if __name__ == "__main__":
