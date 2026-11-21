@@ -1,7 +1,6 @@
 package com.harrykeen.tide
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +23,7 @@ import com.thelightphone.sdk.SealedLightActivity
 import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
-import com.thelightphone.sdk.ui.LightThemeColors
+import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
 import com.thelightphone.sdk.ui.lightClickable
 
@@ -41,7 +40,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     override fun Content() {
         val ui by viewModel.state.collectAsState()
         // Follow the system light/dark setting.
-        val themeColors = if (isSystemInDarkTheme()) LightThemeColors.Dark else LightThemeColors.Light
+        val themeColors by LightThemeController.colors.collectAsState()
 
         LightTheme(colors = themeColors) {
             Column(
