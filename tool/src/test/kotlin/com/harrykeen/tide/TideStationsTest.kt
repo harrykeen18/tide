@@ -14,11 +14,21 @@ class TideStationsTest {
     }
 
     @Test
+    fun europeanCoastsHaveLocalGauges() {
+        // EMODnet's national networks fill the gaps UHSLC leaves on the European mainland.
+        val porto = TideStations.nearest(TestCatalog.gauges, 41.15, -8.68)
+        assertEquals("Leixoes", porto.first.name)
+        assertTrue(porto.second < 10)
+        val bilbao = TideStations.nearest(TestCatalog.gauges, 43.30, -2.93)
+        assertTrue(bilbao.second < 20, "Bilbao's nearest gauge is ${bilbao.first.name} at ${bilbao.second} km")
+    }
+
+    @Test
     fun nearestIsTheClosestGauge() {
         val a = gauge(1, 0.0, 0.0)
         val b = gauge(2, 10.0, 10.0)
-        assertEquals(2, TideStations.nearest(listOf(a, b), 9.0, 9.5).first.id)
-        assertEquals(1, TideStations.nearest(listOf(a, b), 1.0, -1.0).first.id)
+        assertEquals("g2", TideStations.nearest(listOf(a, b), 9.0, 9.5).first.id)
+        assertEquals("g1", TideStations.nearest(listOf(a, b), 1.0, -1.0).first.id)
     }
 
     @Test
@@ -35,6 +45,6 @@ class TideStationsTest {
     }
 
     private fun gauge(id: Int, lat: Double, lon: Double) = TideGauge(
-        id, "g$id", "", lat, lon, 1.0, 2.0, DoubleArray(32), DoubleArray(32), 0.1,
+        "g$id", "g$id", "", lat, lon, 1.0, 2.0, DoubleArray(32), DoubleArray(32), 0.1,
     )
 }
