@@ -41,6 +41,15 @@ class TideStationsTest {
     }
 
     @Test
+    fun coastsWithoutGaugesGetModelPoints() {
+        for ((lat, lon) in listOf(14.69 to -17.45, 37.10 to -8.67)) { // Dakar, Lagos (Algarve)
+            val (gauge, km) = TideStations.nearest(TestCatalog.gauges, lat, lon)
+            assertTrue(gauge.id.startsWith("eot20:") && gauge.name.startsWith("Model"), "got ${gauge.id}")
+            assertTrue(km < 15, "${gauge.name} is $km km away")
+        }
+    }
+
+    @Test
     fun nearestIsTheClosestGauge() {
         val a = gauge(1, 0.0, 0.0)
         val b = gauge(2, 10.0, 10.0)
