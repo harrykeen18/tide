@@ -21,6 +21,8 @@ sealed interface TideMode {
         val tides: StoredTides,
         val window: DayWindow,
         val nowEpoch: Long,
+        /** 0 for today, 1 for tomorrow, ... */
+        val dayOffset: Int = 0,
     ) : TideMode
     data class Error(val message: String) : TideMode
 }
@@ -80,7 +82,7 @@ class TideViewModel internal constructor(
             val lat = prefs[TidePreferences.LAST_LATITUDE]
             val lon = prefs[TidePreferences.LAST_LONGITUDE]
             if (lat != null && lon != null) lastLocation = lat to lon
-            predictToday()
+            predictDay()
         }
     }
 
@@ -88,14 +90,14 @@ class TideViewModel internal constructor(
         super.onScreenShow(screen)
         // Recompute on every show: it's cheap, and picks up a new day.
         viewModelScope.launch(Dispatchers.Default + errorHandler) {
-            if (gauge != null) predictToday()
+            if (gauge != null) predictDay()
         }
     }
 
     fun refresh() {
         viewModelScope.launch(Dispatchers.Default + errorHandler) {
             _state.update { it.copy(mode = TideMode.Loading) }
-            predictToday()
+            predictDay()
         }
     }
 
@@ -123,7 +125,7 @@ class TideViewModel internal constructor(
             distanceKm = km
             if (changed) {
                 dataStore.edit { it[TidePreferences.GAUGE_ID] = nearest.id }
-                predictToday()
+                predictDay()
             } else {
                 _state.update { it.copy(place = TidePlace(nearest.name, km)) }
             }
@@ -166,9 +168,22 @@ class TideViewModel internal constructor(
                     }
                 }
             }
-            predictToday()
+            predictDay()
         }
     }
+
+    /** Days ahead of today being shown; swiped through, up to [MAX_DAYS_AHEAD]. */
+    private var dayOffset = 0
+
+    /** Move [days] days forward (or back towards today). */
+    fun showDay(days: Int) {
+        val next = (dayOffset + days).coerceIn(0, MAX_DAYS_AHEAD)
+        if (next == dayOffset) return
+        dayOffset = next
+        viewModelScope.launch(Dispatchers.Default + errorHandler) { predictDay() }
+    }
+
+    fun showToday() = showDay(-dayOffset)
 
     fun toggleUnit() {
         val next = _state.value.unit.toggle()
@@ -181,13 +196,14 @@ class TideViewModel internal constructor(
     }
 
     /** Tides are computed on the device from the gauge's harmonic constants (see [TidePredictor]). */
-    private fun predictToday() {
+    private fun predictDay() {
         val current = gauge ?: return
-        val window = TideTime.todayWindow()
+        val offset = dayOffset
+        val window = TideTime.dayWindow(offset)
         val tides = TidePredictor.predict(window.startEpoch, window.endEpoch, current)
         _state.update {
             it.copy(
-                mode = TideMode.Ready(tides, window, TideTime.nowEpoch()),
+                mode = TideMode.Ready(tides, window, TideTime.nowEpoch(), offset),
                 place = TidePlace(current.name, distanceKm, pinned),
             )
         }
@@ -195,3 +211,4 @@ class TideViewModel internal constructor(
 }
 
 private const val NEARBY_LIMIT = 25
+private const val MAX_DAYS_AHEAD = 30

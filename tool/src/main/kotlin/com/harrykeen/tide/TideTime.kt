@@ -3,6 +3,8 @@ package com.harrykeen.tide
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** A daytime window (see [TideTime.todayWindow]) in the device's local time zone. */
 data class DayWindow(val startEpoch: Long, val endEpoch: Long) {
@@ -51,6 +53,19 @@ object TideTime {
         val end = today.atTime(END_HOUR, 0).atZone(zone).toEpochSecond()
         return DayWindow(start, end)
     }
+
+    /** The daytime window [daysAhead] days from today. */
+    fun dayWindow(daysAhead: Int, zone: ZoneId = ZoneId.systemDefault()): DayWindow =
+        todayWindow(zone, LocalDate.now(zone).plusDays(daysAhead.toLong()))
+
+    /** "Today", "Tomorrow", then the date: "Tue 24 Nov". */
+    fun dayLabel(daysAhead: Int, today: LocalDate = LocalDate.now()): String = when (daysAhead) {
+        0 -> "Today"
+        1 -> "Tomorrow"
+        else -> today.plusDays(daysAhead.toLong()).format(DAY_FORMAT)
+    }
+
+    private val DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
     fun nowEpoch(): Long = System.currentTimeMillis() / 1000
 }
