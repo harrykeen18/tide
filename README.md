@@ -11,7 +11,7 @@ compiles standalone). All of the tide-specific code is in the [`tool/`](tool) mo
 
 ## What it does
 
-- Tides for wherever the phone is: it picks the **nearest of 734 tide gauges** worldwide and shows
+- Tides for wherever the phone is: it picks the **nearest of 1,877 tide gauges** worldwide and shows
   which one and how far away ("Cascais · 3.2 km away"). Before a location is known, or without
   location permission, it keeps the last gauge (Cascais to start).
 - **Choose a gauge by hand:** tap the gauge name to see the 25 nearest, with distance and typical
@@ -40,9 +40,9 @@ three feeds, downloaded by [`scripts/fetch_sources.py`](scripts/fetch_sources.py
 
 | Feed | Gauges used | What it is |
 |---|---|---|
-| UHSLC fast-delivery | 145 | the global ports-and-islands network, observed levels |
-| EMODnet Physics | 550 | Europe's national networks (via Copernicus) plus IOC's feed, observed levels |
-| NOAA CO-OPS | 39 | NOAA's own predictions for US stations (more to fetch; see below) |
+| UHSLC fast-delivery | 122 | the global ports-and-islands network, observed levels |
+| EMODnet Physics | 530 | Europe's national networks (via Copernicus) plus IOC's feed, observed levels |
+| NOAA CO-OPS | 1,225 | NOAA's own predictions for US stations and territories |
 
 Where two feeds have a gauge within 1.5 km of each other, the better-checked one is kept.
 [`TideHarmonics.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideHarmonics.kt) evaluates the same
@@ -52,16 +52,17 @@ astronomical tide.
 
 A gauge is only included if its fit holds up on data it never saw (2019 and 2025, or the gauge's own
 latest fifth when those are missing): no timing offset beyond 10 minutes, no jump in error, error
-under 35 cm, at least ~14 months of readings and a tide of at least 10 cm. 917 of 1,800 candidate
-series pass (734 after de-duplication), with a median error of about 11 cm against real readings,
+under 35 cm, at least ~14 months of readings and a tide of at least 10 cm. 2,128 of 3,016 candidate
+series pass (1,877 after de-duplication). Against real readings the median error is about 12 cm,
 most of it weather (wind and pressure surges no tide table can know). Where the tide is small (Marseille, the Baltic) weather can matter more than the tide itself.
 For Cascais, the predicted times for 20 Nov 2026 match a published table to within 2-3 minutes. A
 golden test pins the Kotlin to the script.
 
 **Coverage** is now dense along most of Europe's coasts (Leixões for Porto, Bilbao, Newhaven for
 Brighton, Saint-Malo, the Severn), across Japan, Australia and the Pacific islands. Gaps remain:
-the Algarve's nearest gauge is Sines, about 95 km from Lagos, and the US mostly waits on the NOAA
-fetch. Far from a gauge the prediction can be tens of minutes out; the distance on screen is the
+the Algarve's nearest gauge is Sines, about 95 km from Lagos. The US coasts, Alaska, Hawaii and the
+US territories are covered by NOAA's stations; their fits match NOAA's own predictions to about
+1-2 cm, so their real-world error is NOAA's, not the fit's. Far from a gauge the prediction can be tens of minutes out; the distance on screen is the
 warning.
 
 NOAA rate-limits its API: `fetch_sources.py noaa` makes one request at a time, stops after repeated
