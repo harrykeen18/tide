@@ -11,7 +11,7 @@ compiles standalone). All of the tide-specific code is in the [`tool/`](tool) mo
 
 ## What it does
 
-- Tides for wherever the phone is: it picks the **nearest of 1,877 tide gauges** worldwide and shows
+- Tides for wherever the phone is: it picks the **nearest of 1,872 tide gauges** worldwide and shows
   which one and how far away ("Cascais · 3.2 km away"). Before a location is known, or without
   location permission, it keeps the last gauge (Cascais to start).
 - **Choose a gauge by hand:** tap the gauge name to see the 25 nearest, with distance and typical
@@ -40,9 +40,9 @@ three feeds, downloaded by [`scripts/fetch_sources.py`](scripts/fetch_sources.py
 
 | Feed | Gauges used | What it is |
 |---|---|---|
-| UHSLC fast-delivery | 122 | the global ports-and-islands network, observed levels |
-| EMODnet Physics | 530 | Europe's national networks (via Copernicus) plus IOC's feed, observed levels |
-| NOAA CO-OPS | 1,225 | NOAA's own predictions for US stations and territories |
+| UHSLC fast-delivery | 121 | the global ports-and-islands network, observed levels |
+| EMODnet Physics | 525 | Europe's national networks (via Copernicus) plus IOC's feed, observed levels |
+| NOAA CO-OPS | 1,226 | NOAA's own predictions for US stations and territories |
 
 Where two feeds have a gauge within 1.5 km of each other, the better-checked one is kept.
 [`TideHarmonics.kt`](tool/src/main/kotlin/com/harrykeen/tide/TideHarmonics.kt) evaluates the same
@@ -52,8 +52,10 @@ astronomical tide.
 
 A gauge is only included if its fit holds up on data it never saw (2019 and 2025, or the gauge's own
 latest fifth when those are missing): no timing offset beyond 10 minutes, no jump in error, error
-under 35 cm, at least ~14 months of readings and a tide of at least 10 cm. 2,128 of 3,016 candidate
-series pass (1,877 after de-duplication). Against real readings the median error is about 12 cm,
+under 35 cm, at least ~14 months of readings and a tide of at least 10 cm. A gauge that dries out at
+low water (its readings pile up at a floor and fit poorly) is left out, and where two feeds have the
+same gauge the one with the smaller error relative to its tide's range is kept. 2,120 of 3,016 candidate
+series pass (1,872 after de-duplication). Against real readings the median error is about 12 cm,
 most of it weather (wind and pressure surges no tide table can know). Where the tide is small (Marseille, the Baltic) weather can matter more than the tide itself.
 For Cascais, the predicted times for 20 Nov 2026 match a published table to within 2-3 minutes. A
 golden test pins the Kotlin to the script.
