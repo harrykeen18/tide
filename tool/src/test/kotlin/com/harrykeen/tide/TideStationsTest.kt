@@ -33,6 +33,14 @@ class TideStationsTest {
     }
 
     @Test
+    fun anchorageRecordsTheWholeTide() {
+        // A cut-off IOC copy (2.9 m range) once won the duplicate check over NOAA's gauge.
+        val (gauge, _) = TideStations.nearest(TestCatalog.gauges, 61.238, -149.89)
+        assertEquals("noaa:9455920", gauge.id)
+        assertTrue(gauge.hatAboveLatM > 10, "Anchorage's range is ~11.9 m, got ${gauge.hatAboveLatM}")
+    }
+
+    @Test
     fun nearestIsTheClosestGauge() {
         val a = gauge(1, 0.0, 0.0)
         val b = gauge(2, 10.0, 10.0)
