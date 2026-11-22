@@ -24,6 +24,15 @@ class TideStationsTest {
     }
 
     @Test
+    fun usCoastsHaveNoaaGauges() {
+        val sanFrancisco = TideStations.nearest(TestCatalog.gauges, 37.806, -122.466)
+        assertEquals("noaa:9414290", sanFrancisco.first.id)
+        val newYork = TideStations.nearest(TestCatalog.gauges, 40.70, -74.01)
+        assertEquals("The Battery", newYork.first.name)
+        assertTrue(newYork.second < 5)
+    }
+
+    @Test
     fun nearestIsTheClosestGauge() {
         val a = gauge(1, 0.0, 0.0)
         val b = gauge(2, 10.0, 10.0)
