@@ -35,7 +35,7 @@ Tide is the sum of a few dozen regular astronomical cycles ("constituents"). Eac
 speed set by the moon and sun; only its size and timing are local.
 [`scripts/tidefit.py`](scripts/tidefit.py) fits 32 of them by least squares to each gauge's public
 hourly water levels and writes the whole catalogue to
-[`tide_stations.json`](tool/src/main/assets/tide_stations.json) (~220 KB). The levels come from
+[`tide_stations.json`](tool/src/main/assets/tide_stations.json) (~2.2 MB with the model points below). The levels come from
 three feeds, downloaded by [`scripts/fetch_sources.py`](scripts/fetch_sources.py):
 
 | Feed | Gauges used | What it is |
@@ -61,17 +61,24 @@ For Cascais, the predicted times for 20 Nov 2026 match a published table to with
 golden test pins the Kotlin to the script.
 
 **Coverage** is now dense along most of Europe's coasts (Leixões for Porto, Bilbao, Newhaven for
-Brighton, Saint-Malo, the Severn), across Japan, Australia and the Pacific islands. Gaps remain:
-the Algarve's nearest gauge is Sines, about 95 km from Lagos. The US coasts, Alaska, Hawaii and the
-US territories are covered by NOAA's stations; their fits match NOAA's own predictions to about
-1-2 cm, so their real-world error is NOAA's, not the fit's. Far from a gauge the prediction can be tens of minutes out; the distance on screen is the
-warning.
+Brighton, Saint-Malo, the Severn), across Japan, Australia and the Pacific islands. The US coasts,
+Alaska, Hawaii and the US territories are covered by NOAA's stations; their fits match NOAA's own
+predictions to about 1-2 cm, so their real-world error is NOAA's, not the fit's.
+
+**Model points** fill the rest. Where no gauge is within 50 km of the coast (most of Africa, Asia,
+South America, the Algarve), [`scripts/eotpoints.py`](scripts/eotpoints.py) adds a point every
+30 km from the EOT20 global tide model (satellite altimetry, 1/8 degree), 6,175 in all. They are
+named "Model 14.7°N 17.4°W" and listed at ±14 cm. Checked against the gauges, EOT20 adds about
+5 cm and 5 minutes on open coasts, but in lagoons, estuaries and up rivers it gives the open sea's
+tide, which can be hours and metres out: treat a model point inside a bay or river mouth as rough.
+Far from any point the prediction can be tens of minutes out; the distance on screen is the warning.
 
 NOAA rate-limits its API: `fetch_sources.py noaa` makes one request at a time, stops after repeated
 refusals and resumes where it left off when re-run.
 
 To rebuild the catalogue, see the headers of `scripts/fetch_sources.py` and `scripts/tidefit.py`.
-EMODnet data is CC-BY-SA (EMODnet Physics); NOAA's is public domain; UHSLC's is free to use with
+EMODnet data is CC-BY-SA (EMODnet Physics); EOT20 is CC-BY 4.0 (Hart-Davis et al., 2021, DGFI-TUM,
+https://doi.org/10.17882/79489); NOAA's is public domain; UHSLC's is free to use with
 attribution (University of Hawaii Sea Level Center). UHSLC's fast-delivery data from
 October 2025 onward has timing faults at some gauges (Cascais included), which is why the fit stops
 at 2024.
