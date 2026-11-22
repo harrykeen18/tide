@@ -82,6 +82,10 @@ MAX_LAG_MINUTES = 10              # held-out timing offset
 MAX_HELD_OUT_ERROR_RATIO = 1.5    # held-out RMS vs fit RMS (+1 cm), i.e. it generalises
 MIN_RANGE_M = 0.10                # below this there's effectively no tide to show
 MAX_ERROR_M = 0.35                # fit or held-out RMS above this: the series is junk, not tide
+# A gauge that dries out (or whose sensor bottoms out) at low water records a cut-off tide: its
+# readings pile up at a floor, the fit understates the range and low-water times mean nothing.
+MAX_FLOOR_SHARE = 0.015           # share of readings within 3% of the range above the lowest
+FLOOR_ERROR_M = 0.18              # ...only rejected when the fit is also poor (Eastport isn't)
 
 
 def astro(days):
@@ -206,6 +210,8 @@ def fit_series(days, h):
     d, x = days[in_fit], h[in_fit]
     if len(d) < MIN_FIT_POINTS:
         return {"ok": False, "why": f"only {len(d)} hourly points to fit"}
+    lo, hi = np.percentile(x, [1, 99])
+    floor_share = float(np.mean(x <= x.min() + 0.03 * (hi - lo))) if hi > lo else 0.0
 
     level, amp, pha = solve(d, x)
     r = residual(d, x, level, amp, pha)
@@ -222,7 +228,8 @@ def fit_series(days, h):
     fit_rms = residual(d[keep], x[keep], level, amp, pha).std()
 
     vd, vh = days[held], h[held]
-    report = {"fit_years": sorted(int(y) for y in good_years), "fit_rms_m": round(float(fit_rms), 4)}
+    report = {"fit_years": sorted(int(y) for y in good_years), "fit_rms_m": round(float(fit_rms), 4),
+              "floor_share": round(floor_share, 4)}
     if len(vd) > 2000:
         vh = vh - np.mean(vh)
         def err(lag_min):
@@ -253,6 +260,8 @@ def fit_series(days, h):
         ok, why = False, f"error too large ({report['fit_rms_m']} m fit, {report['val_rms_m']} m held out)"
     elif report["val_rms_m"] > MAX_HELD_OUT_ERROR_RATIO * report["fit_rms_m"] + 0.01:
         ok, why = False, f"held-out error {report['val_rms_m']} m vs fit {report['fit_rms_m']} m"
+    elif floor_share > MAX_FLOOR_SHARE and max(report["fit_rms_m"], report["val_rms_m"]) > FLOOR_ERROR_M:
+        ok, why = False, f"low tide cut off ({floor_share:.1%} of readings at the floor): the gauge dries out"
     elif abs(report["val_lag_min"]) > MAX_LAG_MINUTES:
         ok, why = False, f"held-out timing off by {report['val_lag_min']} min"
     elif report["hat_above_lat_m"] < MIN_RANGE_M:
@@ -296,8 +305,13 @@ def _fit_entry(e):
 
 
 def dedupe(kept, radius_km=1.5):
-    """Where gauges from different feeds sit within radius_km, keep the best-checked one."""
-    kept = sorted(kept, key=lambda er: er[1]["report"]["val_rms_m"])
+    """Where gauges from different feeds sit within radius_km, keep the best-checked one.
+
+    Best is the smallest error relative to the tide's range, not in metres: a copy that records
+    less of the tide (a sensor cutting off low water) also has smaller errors in metres, which is
+    how a 2.9 m Anchorage gauge once beat NOAA's 11.9 m one.
+    """
+    kept = sorted(kept, key=lambda er: er[1]["report"]["val_rms_m"] / er[1]["report"]["hat_above_lat_m"])
     chosen = []
     for e, res in kept:
         if all(haversine_km(e["lat"], e["lon"], c["lat"], c["lon"]) > radius_km for c, _ in chosen):
