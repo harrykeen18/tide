@@ -1,8 +1,8 @@
 [tool]
 id = "com.harrykeen.tide"
 label = "Tides"
-versionCode = 4
-versionName = "0.3.0"
+versionCode = 5
+versionName = "0.4.0"
 # Tides are computed on the device; coarse location only picks the nearest gauge.
 permissions = ["android.permission.ACCESS_COARSE_LOCATION"]
 # Emulator: com.thelightphone.sdk.emulator (also pass -DlightSdk.allowAltServerPackage=true)

@@ -14,6 +14,8 @@ compiles standalone). All of the tide-specific code is in the [`tool/`](tool) mo
 - Tides for wherever the phone is: it picks the **nearest of 734 tide gauges** worldwide and shows
   which one and how far away ("Cascais · 3.2 km away"). Before a location is known, or without
   location permission, it keeps the last gauge (Cascais to start).
+- **Choose a gauge by hand:** tap the gauge name to see the 25 nearest, with distance and typical
+  error. Picking one pins it (the header says "pinned") until you choose "Use nearest" again.
 - Today's tide **curve**, drawn with a pure Compose `Canvas` (no charting library) — monochrome to
   match the LightOS theme, dark by default.
 - Current height + **rising / falling**, the next high/low, and a list of the day's tides.
