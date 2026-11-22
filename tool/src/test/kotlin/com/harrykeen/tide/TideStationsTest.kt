@@ -38,6 +38,20 @@ class TideStationsTest {
     }
 
     @Test
+    fun nearbyListsClosestFirstAndCaps() {
+        val list = TideStations.nearby(TestCatalog.gauges, 38.6935, -9.3695, limit = 5)
+        assertEquals(5, list.size)
+        assertEquals("Cascais", list.first().name)
+        assertEquals(list.map { it.distanceKm }.sorted(), list.map { it.distanceKm })
+    }
+
+    @Test
+    fun placeLabelSaysWhenPinned() {
+        assertEquals("Nazare · 103 km away · pinned", placeLabel(TidePlace("Nazare", 103.2, pinned = true)))
+        assertEquals("Nazare · pinned", placeLabel(TidePlace("Nazare", null, pinned = true)))
+    }
+
+    @Test
     fun placeLabelRoundsSensibly() {
         assertEquals("Cascais", placeLabel(TidePlace("Cascais", null)))
         assertEquals("Cascais · 3.2 km away", placeLabel(TidePlace("Cascais", 3.21)))

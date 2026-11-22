@@ -30,6 +30,8 @@ data class TidePlace(
     val gaugeName: String,
     /** Null until the phone has reported a location. */
     val distanceKm: Double?,
+    /** Chosen in the picker rather than the nearest to the phone. */
+    val pinned: Boolean = false,
 )
 
 data class TideUiState(
@@ -55,6 +57,12 @@ class TideViewModel internal constructor(
     private var gauge: TideGauge? = null
     private var distanceKm: Double? = null
 
+    /** Set when the user picked a gauge; location then no longer switches it. */
+    private var pinned = false
+
+    /** The phone's last reported position, kept so the picker can list what's near it. */
+    private var lastLocation: Pair<Double, Double>? = null
+
     private val errorHandler = CoroutineExceptionHandler { _, _ ->
         _state.update { it.copy(mode = TideMode.Error(PREDICTION_ERROR)) }
     }
@@ -64,7 +72,14 @@ class TideViewModel internal constructor(
             val prefs = dataStore.data.first()
             _state.update { it.copy(unit = heightUnitFromStorage(prefs[TidePreferences.HEIGHT_UNIT])) }
             gauges = loadGauges()
-            gauge = prefs[TidePreferences.GAUGE_ID]?.let { TideStations.byId(gauges, it) } ?: TideStations.default(gauges)
+            val pinnedGauge = prefs[TidePreferences.PINNED_GAUGE_ID]?.let { TideStations.byId(gauges, it) }
+            pinned = pinnedGauge != null
+            gauge = pinnedGauge
+                ?: prefs[TidePreferences.GAUGE_ID]?.let { TideStations.byId(gauges, it) }
+                ?: TideStations.default(gauges)
+            val lat = prefs[TidePreferences.LAST_LATITUDE]
+            val lon = prefs[TidePreferences.LAST_LONGITUDE]
+            if (lat != null && lon != null) lastLocation = lat to lon
             predictToday()
         }
     }
@@ -84,10 +99,24 @@ class TideViewModel internal constructor(
         }
     }
 
-    /** The phone's position (current fix or dashboard default): switch to the nearest gauge. */
+    /**
+     * The phone's position (current fix or dashboard default): switch to the
+     * nearest gauge, unless one is pinned, in which case only its distance changes.
+     */
     fun onLocation(latitude: Double, longitude: Double) {
         viewModelScope.launch(Dispatchers.Default + errorHandler) {
             if (gauges.isEmpty()) return@launch
+            lastLocation = latitude to longitude
+            dataStore.edit {
+                it[TidePreferences.LAST_LATITUDE] = latitude
+                it[TidePreferences.LAST_LONGITUDE] = longitude
+            }
+            val current = gauge
+            if (pinned && current != null) {
+                distanceKm = TideStations.distanceKm(latitude, longitude, current.latitude, current.longitude)
+                _state.update { it.copy(place = TidePlace(current.name, distanceKm, pinned = true)) }
+                return@launch
+            }
             val (nearest, km) = TideStations.nearest(gauges, latitude, longitude)
             val changed = nearest.id != gauge?.id
             gauge = nearest
@@ -98,6 +127,46 @@ class TideViewModel internal constructor(
             } else {
                 _state.update { it.copy(place = TidePlace(nearest.name, km)) }
             }
+        }
+    }
+
+    /**
+     * Gauges for the picker, closest first: from the phone's last position, or
+     * from the gauge on screen if the phone hasn't reported one yet.
+     */
+    fun nearbyGauges(limit: Int = NEARBY_LIMIT): List<NearbyGauge> {
+        val (lat, lon) = lastLocation ?: gauge?.let { it.latitude to it.longitude } ?: return emptyList()
+        return TideStations.nearby(gauges, lat, lon, limit)
+    }
+
+    val currentGaugeId: String? get() = gauge?.id
+    val isPinned: Boolean get() = pinned
+
+    /** Apply the picker's choice: pin a gauge, or go back to following the phone. */
+    fun choose(choice: GaugeChoice) {
+        viewModelScope.launch(Dispatchers.Default + errorHandler) {
+            when (choice) {
+                is GaugeChoice.Pin -> {
+                    val picked = TideStations.byId(gauges, choice.id) ?: return@launch
+                    pinned = true
+                    gauge = picked
+                    distanceKm = lastLocation?.let { (lat, lon) ->
+                        TideStations.distanceKm(lat, lon, picked.latitude, picked.longitude)
+                    }
+                    dataStore.edit { it[TidePreferences.PINNED_GAUGE_ID] = picked.id }
+                }
+                GaugeChoice.Nearest -> {
+                    pinned = false
+                    dataStore.edit { it.remove(TidePreferences.PINNED_GAUGE_ID) }
+                    lastLocation?.let { (lat, lon) ->
+                        val (nearest, km) = TideStations.nearest(gauges, lat, lon)
+                        gauge = nearest
+                        distanceKm = km
+                        dataStore.edit { it[TidePreferences.GAUGE_ID] = nearest.id }
+                    }
+                }
+            }
+            predictToday()
         }
     }
 
@@ -119,8 +188,10 @@ class TideViewModel internal constructor(
         _state.update {
             it.copy(
                 mode = TideMode.Ready(tides, window, TideTime.nowEpoch()),
-                place = TidePlace(current.name, distanceKm),
+                place = TidePlace(current.name, distanceKm, pinned),
             )
         }
     }
 }
+
+private const val NEARBY_LIMIT = 25

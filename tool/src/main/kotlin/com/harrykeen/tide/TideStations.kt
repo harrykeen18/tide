@@ -57,6 +57,13 @@ internal object TideStations {
     fun nearest(gauges: List<TideGauge>, latitude: Double, longitude: Double): Pair<TideGauge, Double> =
         gauges.map { it to distanceKm(latitude, longitude, it.latitude, it.longitude) }.minBy { it.second }
 
+    /** Up to [limit] gauges around a point, closest first, for the picker. */
+    fun nearby(gauges: List<TideGauge>, latitude: Double, longitude: Double, limit: Int): List<NearbyGauge> =
+        gauges
+            .map { NearbyGauge(it.id, it.name, distanceKm(latitude, longitude, it.latitude, it.longitude), it.checkRmsM) }
+            .sortedBy { it.distanceKm }
+            .take(limit)
+
     fun parse(text: String): List<TideGauge> {
         val root = Json.parseToJsonElement(text) as JsonObject
         val expected = TideHarmonics.CONSTITUENTS.map { it.name }

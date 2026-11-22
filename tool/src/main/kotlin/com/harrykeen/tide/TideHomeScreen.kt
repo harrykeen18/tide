@@ -125,7 +125,16 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         ) {
             Column {
                 LightText("Tides", LightTextVariant.Subheading)
-                place?.let { LightText(placeLabel(it), LightTextVariant.Detail, lighten = true) }
+                place?.let {
+                    // Tap to choose another gauge (or go back to the nearest).
+                    LightText(
+                        placeLabel(it),
+                        LightTextVariant.Detail,
+                        lighten = true,
+                        underline = true,
+                        modifier = Modifier.lightClickable { openGaugePicker() },
+                    )
+                }
             }
             LightText(
                 text = if (unit == HeightUnit.Meters) "m" else "ft",
@@ -133,6 +142,15 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
                 modifier = Modifier.lightClickable { viewModel.toggleUnit() },
             )
         }
+    }
+
+    private fun openGaugePicker() {
+        navigateTo(
+            screenFactory = {
+                GaugePickerScreen(it, viewModel.nearbyGauges(), viewModel.currentGaugeId, viewModel.isPinned)
+            },
+            resultCallback = { choice -> choice?.let(viewModel::choose) },
+        )
     }
 
     @Composable
@@ -198,12 +216,16 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
 
 private const val LOCATION_PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
 
-/** "Cascais · 3 km away", or just the gauge before a location is known. */
+/** "Cascais · 3.2 km away", plus "pinned" when chosen by hand; just the gauge before a location is known. */
 internal fun placeLabel(place: TidePlace): String {
-    val km = place.distanceKm ?: return place.gaugeName
-    val distance = if (km < 10) "%.1f km".format(km) else "${km.roundToInt()} km"
-    return "${place.gaugeName} · $distance away"
+    val parts = mutableListOf(place.gaugeName)
+    place.distanceKm?.let { parts += "${formatKm(it)} away" }
+    if (place.pinned) parts += "pinned"
+    return parts.joinToString(" · ")
 }
+
+/** "3.2 km" under 10 km, whole kilometres beyond. */
+internal fun formatKm(km: Double): String = if (km < 10) "%.1f km".format(km) else "${km.roundToInt()} km"
 
 /**
  * The phone's position from LightOS: a current fix if one arrives within a few
