@@ -19,6 +19,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.unit.dp
 import com.thelightphone.sdk.InitialScreen
 import com.thelightphone.sdk.LightScreen
@@ -88,6 +90,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LightThemeTokens.colors.background)
+                    .swipeDays(viewModel::showDay)
                     .padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
             ) {
                 Header(unit = ui.unit, place = ui.place)
@@ -158,9 +161,21 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     private fun ColumnScope.ReadyContent(mode: TideMode.Ready, unit: HeightUnit) {
         val tides = mode.tides
         val now = mode.nowEpoch
+        val today = mode.dayOffset == 0
+        // Another day: describe its middle, not this moment.
+        val moment = if (today) now else (mode.window.startEpoch + mode.window.endEpoch) / 2
 
-        val current = tides.heightAt(now)
-        val summary = buildString {
+        // Swipe left for the next day; tap to come back to today.
+        LightText(
+            text = TideTime.dayLabel(mode.dayOffset) + if (today) "" else "  ·  back to today",
+            variant = LightTextVariant.Detail,
+            lighten = !today,
+            underline = !today,
+            modifier = if (today) Modifier else Modifier.lightClickable { viewModel.showToday() },
+        )
+
+        val current = if (today) tides.heightAt(now) else null
+        val summary = if (!today) "" else buildString {
             append(risingLabel(tides.isRising(now)))
             if (current != null) {
                 if (isNotEmpty()) append(" · ")
@@ -173,8 +188,8 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         }
         val rangeM = tides.heightRange()?.let { it.endInclusive - it.start }
         LightText(
-            text = MoonPhase.springNeapLabel(now) +
-                (rangeM?.let { " · ${MoonPhase.rangeWord(now)} range (${formatHeight(it, unit)})" } ?: ""),
+            text = MoonPhase.springNeapLabel(moment) +
+                (rangeM?.let { " · ${MoonPhase.rangeWord(moment)} range (${formatHeight(it, unit)})" } ?: ""),
             variant = LightTextVariant.Detail,
             lighten = true,
         )
@@ -194,6 +209,22 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
 }
 
 private const val LOCATION_PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
+
+/** A horizontal swipe of at least this many px changes the day. */
+private const val SWIPE_PX = 80f
+
+/** Swipe left for the next day, right for the day before (as pages move under a finger). */
+private fun Modifier.swipeDays(onDays: (Int) -> Unit): Modifier = pointerInput(Unit) {
+    var dx = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { dx = 0f },
+        onDragEnd = { if (dx <= -SWIPE_PX) onDays(1) else if (dx >= SWIPE_PX) onDays(-1) },
+        onHorizontalDrag = { change, amount ->
+            dx += amount
+            change.consume()
+        },
+    )
+}
 
 /** "Cascais · 3.2 km away", plus "pinned" when chosen by hand; just the gauge before a location is known. */
 internal fun placeLabel(place: TidePlace): String {
