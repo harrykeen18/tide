@@ -3,14 +3,13 @@ package com.harrykeen.tide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import android.Manifest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +34,7 @@ import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightTheme
 import com.thelightphone.sdk.ui.LightThemeController
 import com.thelightphone.sdk.ui.LightThemeTokens
+import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -82,15 +82,16 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         }
 
         LightTheme(colors = themeColors) {
+            // One screen, no scrolling: the curve takes whatever height is left,
+            // so its hour axis is always visible on the LP3's short display.
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LightThemeTokens.colors.background)
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
             ) {
                 Header(unit = ui.unit, place = ui.place)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(0.5f.gridUnitsAsDp()))
 
                 when (val mode = ui.mode) {
                     is TideMode.Loading -> LightText(
@@ -154,7 +155,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     }
 
     @Composable
-    private fun ReadyContent(mode: TideMode.Ready, unit: HeightUnit) {
+    private fun ColumnScope.ReadyContent(mode: TideMode.Ready, unit: HeightUnit) {
         val tides = mode.tides
         val now = mode.nowEpoch
 
@@ -178,7 +179,8 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             lighten = true,
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(0.5f.gridUnitsAsDp()))
+        // The curve labels each high and low with its time and height, so no list below it.
         TideCurve(
             tides = tides,
             window = mode.window,
@@ -186,31 +188,8 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             unit = unit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(330.dp),
+                .weight(1f),
         )
-        Spacer(Modifier.height(20.dp))
-
-        tides.extremes.forEach { e ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LightText(
-                    text = "${e.type.label()}  ${formatClock(e.epochSeconds)}",
-                    variant = LightTextVariant.Paragraph,
-                    maxLines = 1,
-                )
-                LightText(
-                    text = formatHeight(e.heightM, unit),
-                    variant = LightTextVariant.Paragraph,
-                    lighten = true,
-                    maxLines = 1,
-                )
-            }
-        }
     }
 }
 

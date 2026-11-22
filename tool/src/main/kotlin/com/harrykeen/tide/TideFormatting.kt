@@ -53,11 +53,6 @@ fun risingLabel(isRising: Boolean?): String = when (isRising) {
     null -> ""
 }
 
-fun TideType.label(): String = when (this) {
-    TideType.High -> "High"
-    TideType.Low -> "Low"
-}
-
 private fun Double.round1(): String {
     val rounded = (this * 10).roundToInt() / 10.0
     return if (rounded == rounded.toLong().toDouble()) {
