@@ -171,6 +171,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             variant = LightTextVariant.Detail,
             lighten = !today,
             underline = !today,
+            maxLines = 1,
             modifier = if (today) Modifier else Modifier.lightClickable { viewModel.showToday() },
         )
 
@@ -183,15 +184,16 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
                 append(" now")
             }
         }
-        if (summary.isNotBlank()) {
-            LightText(summary, LightTextVariant.Copy)
-        }
+        // Every day keeps the same lines, one each, so the curve below is the
+        // same height whichever day is shown (the summary is blank off today).
+        LightText(summary.ifBlank { " " }, LightTextVariant.Copy, maxLines = 1)
         val rangeM = tides.heightRange()?.let { it.endInclusive - it.start }
         LightText(
             text = MoonPhase.springNeapLabel(moment) +
                 (rangeM?.let { " · ${MoonPhase.rangeWord(moment)} range (${formatHeight(it, unit)})" } ?: ""),
             variant = LightTextVariant.Detail,
             lighten = true,
+            maxLines = 1,
         )
 
         Spacer(Modifier.height(0.5f.gridUnitsAsDp()))
@@ -199,7 +201,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         TideCurve(
             tides = tides,
             window = mode.window,
-            nowEpoch = now,
+            nowEpoch = if (today) now else null,
             unit = unit,
             modifier = Modifier
                 .fillMaxWidth()
