@@ -42,7 +42,8 @@ private val PAD_BOTTOM = 44.dp
 fun TideCurve(
     tides: StoredTides,
     window: DayWindow,
-    nowEpoch: Long,
+    /** Marks "now" on today's curve; null for another day, which has no "now". */
+    nowEpoch: Long?,
     unit: HeightUnit,
     modifier: Modifier = Modifier,
 ) {
@@ -112,7 +113,7 @@ fun TideCurve(
             }
 
             // "Now" marker (dashed vertical).
-            if (window.contains(nowEpoch)) {
+            if (nowEpoch != null && window.contains(nowEpoch)) {
                 val x = px(nowEpoch)
                 drawLine(
                     content,
@@ -149,7 +150,9 @@ fun TideCurve(
         }
 
         // "Now" + current-height chip, stacked and centered on the dashed line.
-        if (window.contains(nowEpoch)) {
+        if (nowEpoch == null) {
+            // Another day: nothing is "now".
+        } else if (window.contains(nowEpoch)) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.anchorTopCenter(xDp(nowEpoch), 0.dp),
