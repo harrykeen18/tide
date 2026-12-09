@@ -28,10 +28,12 @@ import com.thelightphone.sdk.ui.LightText
 import com.thelightphone.sdk.ui.LightTextVariant
 import com.thelightphone.sdk.ui.LightThemeTokens
 
-// Chart insets. Top/bottom leave room for peak labels and the hour axis.
+// Chart insets. Top/bottom leave room for peak labels and the hour axis; the
+// axis labels sit just under the baseline, at the foot of the screen.
 private val PAD_H = 6.dp
 private val PAD_TOP = 52.dp
-private val PAD_BOTTOM = 44.dp
+private val PAD_BOTTOM = 26.dp
+private val AXIS_LABEL_GAP = 4.dp
 
 /**
  * The tide curve: a smooth daytime line with labelled highs/lows, an hour axis
@@ -145,7 +147,7 @@ fun TideCurve(
                 variant = LightTextVariant.Superfine,
                 lighten = true,
                 align = TextAlign.Center,
-                modifier = Modifier.anchorTopCenter(PAD_H + plotW * frac, maxHeight - PAD_BOTTOM + 8.dp),
+                modifier = Modifier.anchorTopCenter(PAD_H + plotW * frac, maxHeight - PAD_BOTTOM + AXIS_LABEL_GAP),
             )
         }
 

@@ -85,16 +85,16 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
 
         LightTheme(colors = themeColors) {
             // One screen, no scrolling: the curve takes whatever height is left,
-            // so its hour axis is always visible on the LP3's short display.
+            // down to the foot of the LP3's short display, so its hour axis is always visible.
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(LightThemeTokens.colors.background)
                     .swipeDays(viewModel::showDay)
-                    .padding(horizontal = 1f.gridUnitsAsDp(), vertical = 0.5f.gridUnitsAsDp()),
+                    .padding(start = 1f.gridUnitsAsDp(), end = 1f.gridUnitsAsDp(), top = 0.5f.gridUnitsAsDp()),
             ) {
                 Header(unit = ui.unit, place = ui.place)
-                Spacer(Modifier.height(0.5f.gridUnitsAsDp()))
+                Spacer(Modifier.height(1f.gridUnitsAsDp()))
 
                 when (val mode = ui.mode) {
                     is TideMode.Loading -> LightText(
@@ -130,6 +130,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             Column {
                 LightText("Tide", LightTextVariant.Subheading)
                 place?.let {
+                    Spacer(Modifier.height(LINE_GAP))
                     // Tap to choose another gauge (or go back to the nearest).
                     LightText(
                         placeLabel(it),
@@ -174,6 +175,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             maxLines = 1,
             modifier = if (today) Modifier else Modifier.lightClickable { viewModel.showToday() },
         )
+        Spacer(Modifier.height(LINE_GAP))
 
         val current = if (today) tides.heightAt(now) else null
         val summary = if (!today) "" else buildString {
@@ -187,6 +189,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
         // Every day keeps the same lines, one each, so the curve below is the
         // same height whichever day is shown (the summary is blank off today).
         LightText(summary.ifBlank { " " }, LightTextVariant.Copy, maxLines = 1)
+        Spacer(Modifier.height(LINE_GAP))
         val rangeM = tides.heightRange()?.let { it.endInclusive - it.start }
         LightText(
             text = MoonPhase.springNeapLabel(moment) +
@@ -211,6 +214,9 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
 }
 
 private const val LOCATION_PERMISSION = Manifest.permission.ACCESS_COARSE_LOCATION
+
+/** Breathing room between the lines of text above the curve. */
+private val LINE_GAP = 6.dp
 
 /** A horizontal swipe of at least this many px changes the day. */
 private const val SWIPE_PX = 80f
