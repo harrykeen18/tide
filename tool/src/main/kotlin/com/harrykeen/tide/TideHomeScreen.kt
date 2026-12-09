@@ -152,7 +152,13 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
     private fun openGaugePicker() {
         navigateTo(
             screenFactory = {
-                GaugePickerScreen(it, viewModel.nearbyGauges(), viewModel.currentGaugeId, viewModel.isPinned)
+                GaugePickerScreen(
+                    it, viewModel.nearbyGauges(), viewModel.currentGaugeId, viewModel.isPinned,
+                    openMap = { screen ->
+                        val (lat, lon) = viewModel.mapStart
+                        MapScreen(screen, viewModel.mapPoints(), lat, lon, viewModel.currentGaugeId)
+                    },
+                )
             },
             resultCallback = { choice -> choice?.let(viewModel::choose) },
         )

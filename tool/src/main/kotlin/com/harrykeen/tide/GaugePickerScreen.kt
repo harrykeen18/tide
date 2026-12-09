@@ -54,6 +54,8 @@ class GaugePickerScreen(
     private val gauges: List<NearbyGauge>,
     private val currentId: String?,
     private val pinned: Boolean,
+    /** Makes the map screen, which hands back a gauge id to pin. */
+    private val openMap: (SealedLightActivity) -> SimpleLightScreen<String?>,
 ) : SimpleLightScreen<GaugeChoice?>(sealedActivity) {
 
     @Composable
@@ -81,6 +83,14 @@ class GaugePickerScreen(
                         detail = "Follows your location",
                         selected = !pinned,
                         onClick = { goBack(GaugeChoice.Nearest) },
+                    )
+                    GaugeRow(
+                        title = "Choose on map",
+                        detail = "Any gauge in the world",
+                        selected = false,
+                        onClick = {
+                            navigateTo(screenFactory = openMap) { id -> id?.let { goBack(GaugeChoice.Pin(it)) } }
+                        },
                     )
                     for (gauge in gauges) {
                         GaugeRow(

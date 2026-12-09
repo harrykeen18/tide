@@ -141,6 +141,15 @@ class TideViewModel internal constructor(
         return TideStations.nearby(gauges, lat, lon, limit)
     }
 
+    /** Every gauge, for the map; made on first use and kept. */
+    internal fun mapPoints(): List<MapPoint> = mapPoints ?: gauges.map(MapPoint::of).also { mapPoints = it }
+
+    private var mapPoints: List<MapPoint>? = null
+
+    /** Where the map opens: the gauge on screen, else Cascais's. */
+    val mapStart: Pair<Double, Double>
+        get() = (gauge ?: TideStations.default(gauges)).let { it.latitude to it.longitude }
+
     val currentGaugeId: String? get() = gauge?.id
     val isPinned: Boolean get() = pinned
 

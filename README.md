@@ -16,6 +16,11 @@ compiles standalone). All of the tide-specific code is in the [`tool/`](tool) mo
   location permission, it keeps the last gauge (Cascais to start).
 - **Choose a gauge by hand:** tap the gauge name to see the 25 nearest, with distance and typical
   error. Picking one pins it (the header says "pinned") until you choose "Use nearest" again.
+- **Choose on a map:** "Choose on map" in the picker opens a coastline map of the world. Pinch,
+  drag or tap + / − to move it under a fixed cross; once zoomed in to a coast the gauges show
+  (solid for real gauges, hollow for model points) and the strip below names the one nearest the
+  cross: tap it to pin that gauge. The coastlines are Natural Earth (public domain) at three levels
+  of detail, packed into `coast.bin` (~2 MB) by [`scripts/coastmap.py`](scripts/coastmap.py).
 - Today's tide **curve**, drawn with a pure Compose `Canvas` (no charting library) — monochrome to
   match the LightOS theme, dark by default.
 - Current height + **rising / falling**, the next high/low, and a list of the day's tides.
