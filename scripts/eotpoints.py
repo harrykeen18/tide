@@ -10,7 +10,8 @@ The coast is Natural Earth land-50m as TopoJSON: https://cdn.jsdelivr.net/npm/wo
 Checked against the catalogue's gauges (2026-11), EOT20 adds ~5 cm of error and ~5 min of timing on
 open coasts, but in lagoons, estuaries and inland waters it gives the open sea's tide, which can be
 hours and metres out. So a model point is only made where no gauge is within GAP_KM, from an ocean
-cell within MAX_CELL_KM of the coast, and is named "Model ..." so the tool shows it as an estimate.
+cell within MAX_CELL_KM of the coast. Its "Model ..." name is a placeholder: run placenames.py next
+to name it after a nearby place.
 """
 import glob
 import json
