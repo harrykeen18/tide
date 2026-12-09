@@ -113,7 +113,7 @@ class PlayerScreen(private val sealedActivity: SealedLightActivity) : LightScree
 
 #### Player
 
-`LightAudioPlayer` plays files, bundled assets, and local or remote URLs. A player owns one queue and exposes its state through `StateFlow` objects: `positionMs`, `durationMs`, `isPlaying`, `currentMediaItemIndex`, `queue`, `error`, and `availability`.
+`LightAudioPlayer` plays files, bundled assets, and local or remote URLs. A player owns one queue and exposes its state through `StateFlow` objects: `positionMs`, `durationMs`, `isPlaying`, `playWhenReady`, `playbackState`, `currentMediaItemIndex`, `queue`, `error`, and `availability`.
 `currentMediaItemIndex` is `NO_MEDIA_ITEM` while the queue is empty.
 
 ```kotlin
@@ -129,17 +129,23 @@ player.play()
 ```
 
 - Use `pause` and `stop` for transport; `seekTo` jumps within an item, `seekToDefaultPosition(index)` selects a queue item, and `skipToPrevious()` or `skipToNext()` selects an adjacent item.
-- Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
+- Edit the queue in place with `addMediaItem`, `removeMediaItem`, `moveMediaItem`, and `replaceMediaItem`. For large edits, such as a shuffle, use `addMediaItems` and `replaceMediaItems`: each makes one queue update, however many items change. `queue.value` exposes item IDs and metadata; `queue.value.size` reports its length.
+- Pass `startPositionMs` to `setMediaQueue` to resume partway through an item. Calling `seekTo` straight afterwards goes to `0`, because the duration isn't known yet.
 - Set `speed` to change playback rate; values at or below zero clamp to the minimum supported rate.
+- Set `repeatMode` to repeat the current item or the whole queue.
+- Set `volume`, from `0` to `1`, to turn this player down without changing the phone's volume.
+- Observe `deviceVolume` and call `setDeviceVolume` to show and change the phone's media volume, also from `0` to `1`.
 - Use `setSource(File)` as a convenience for a one-item local-file queue.
 - Playback requests audio focus automatically.
 - If focus is unavailable, `play()` does nothing.
-- Observe `isPlaying` for the actual state.
+- Observe `isPlaying` for the actual state. While a stream buffers it is `false`, but `playWhenReady` stays `true`, so a tool can tell waiting from paused.
+- `playbackState` becomes `Ended` when the queue finishes.
 - Transient focus loss pauses and later resumes playback, while duckable loss lowers the volume.
+- `Music` and `Speech` pause when headphones or a Bluetooth device disconnect.
 
 ##### Editing the queue
 
-A negative index is a mistake and throws. An index past the end is not: a queue can change underneath a tool, so `addMediaItem` appends, `moveMediaItem` clamps its destination to the end, and everything else does nothing.
+A negative index is a mistake and throws. An index past the end is not: a queue can change underneath a tool, so `addMediaItem` and `addMediaItems` append, `moveMediaItem` and `replaceMediaItems` clamp their `toIndex` to the end, and everything else does nothing.
 
 `replaceMediaItem` replaces an item's source, which is how to hand the player a re-resolved URL. Replacing the current item can restart it from the beginning; save its position and seek afterward if you need to resume there. Give both items the same `LightAudioItem.id` so they name the same audio:
 
@@ -238,7 +244,7 @@ The player `availability` field exposes the connection lifecycle:
 
 `awaitReady()` suspends through initialization and returns `true` only when the player reaches `Ready`. It returns `false` if the connection is refused or the player is released first.
 
-A non-empty queue belongs to the surviving service. Reuse it instead of setting the queue again, which would replace live playback. Position, duration, playing state, queue, queue index, and playback error are populated when the controller connects.
+A non-empty queue belongs to the surviving service. Reuse it instead of setting the queue again, which would replace live playback. Position, duration, playing state, `playWhenReady`, `playbackState`, `repeatMode`, `volume`, queue, queue index, and playback error are populated when the controller connects.
 Once the service stops, the next player is fresh and restoring its queue and position is the tool's responsibility.
 
 `release()` disconnects a detached handle but does not stop its playback.
@@ -447,7 +453,7 @@ lightConnectivity.observeNetworkStatus().collect {
 
 ### Notifications
 
-`lightContext.notifications` posts and cancels a notification for the tool.
+`lightContext.notifications` posts and cancels a notification for the tool, and schedules alerts that bring the tool forward at a set time.
 
 Declare `POST_NOTIFICATIONS` in `lighttool.toml` and request it at runtime before posting (`checkPermission` / `rememberPermissionRequestLauncher`):
 
@@ -460,9 +466,48 @@ lightContext.notifications.post("Example", "Posted from light-sdk tool")
 lightContext.notifications.cancel()
 ```
 
-Calling `post` again replaces the tool's previous notification, and`cancel` clears it.
+Calling `post` again replaces the tool's previous notification, and `cancel` clears it.
 
-While the notification is active, LightOS displays an asterisk beside the tool in the toolbox and on the standby screen.
+`schedule` brings the tool forward when `triggerAtMillis` arrives, even if the tool is not open. This needs a LightOS version that supports tool alerts; on older versions the alert's notification is posted but the tool isn't opened. `cancel(id)` drops the alert, and dismisses it if it's already showing. Scheduling the same id again replaces the previous alert.
+
+Enable alerts in `lighttool.toml`:
+
+```toml
+[tool]
+capabilities = ["alerts"]
+```
+
+The capability generates the `USE_EXACT_ALARM`, `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` permissions and the SDK's alert receiver, so you don't need to list them. `schedule` throws if the capability is missing.
+
+```kotlin
+lightContext.notifications.schedule(
+    id = "dose-1",
+    triggerAtMillis = System.currentTimeMillis() + 60_000,
+    title = "Dose 1",
+    text = "scheduled dose",
+)
+lightContext.notifications.cancel("dose-1")
+```
+
+`scheduledAlertIds` is a `StateFlow` of the ids that are still scheduled, e.g. to show whether an alert is pending.
+
+When the alert arrives, the SDK posts a notification with the alert's title and text and calls your entry point's `onAlert`. LightOS sees the notification and opens the tool, which turns the screen on if it was off. The screen then times out as usual, but LightOS brings the tool back each time the screen turns off, so the alert is what the user sees when they next turn it on. This continues until you call `alert.dismiss()`. Opening the tool happens separately from `onAlert`, so `onAlert` may run before the tool's screen is showing:
+
+```kotlin
+@EntryPoint
+object MyToolEntryPoint : LightEntryPoint {
+    override suspend fun onAlert(alert: LightAlert): Boolean {
+        // show the alert in the tool's UI, and call alert.dismiss() when the user closes it
+        return false // keep it until the user dismisses it
+    }
+}
+```
+
+Return `true` to drop the alert once `onAlert` returns, which is what happens if you don't override it. Return `false` to keep it; a reboot then delivers it again until you call `cancel(alert.id)`. Scheduling the same id again from `onAlert` (e.g. a repeating alert) is kept either way.
+
+Request `POST_NOTIFICATIONS` at runtime before you schedule alerts; without it the alert can't bring the tool forward. `USE_EXACT_ALARM` is granted at install. Use `canPostNotifications` and `canScheduleExactAlerts` to check what has been granted.
+
+When the user is done with the alert, call `alert.dismiss()` to clear its notification, so LightOS stops bringing the tool back. If you never call it, the tool keeps coming back every time the screen turns off. If you no longer have the `LightAlert` (e.g. the tool's process was restarted), `cancel(alert.id)` dismisses it too, and also stops it from being delivered again.
 
 ### Images and video
 
