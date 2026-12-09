@@ -27,6 +27,10 @@ import com.thelightphone.sdk.ui.gridUnitsAsDp
 import com.thelightphone.sdk.ui.lightClickable
 import kotlin.math.roundToInt
 
+private const val SOURCES =
+    "Sources: tide gauges from UHSLC, NOAA and EMODnet Physics (CC-BY-SA 4.0); model points from " +
+        "EOT20, DGFI-TUM (CC-BY 4.0); place names from GeoNames (CC-BY 4.0); coastlines from Natural Earth."
+
 /** A gauge near the phone, as listed in the picker. */
 data class NearbyGauge(
     val id: String,
@@ -100,6 +104,13 @@ class GaugePickerScreen(
                             onClick = { goBack(GaugeChoice.Pin(gauge.id)) },
                         )
                     }
+                    // The data's licences ask for attribution where it's shown.
+                    LightText(
+                        text = SOURCES,
+                        variant = LightTextVariant.Detail,
+                        lighten = true,
+                        modifier = Modifier.padding(horizontal = 1f.gridUnitsAsDp(), vertical = 1f.gridUnitsAsDp()),
+                    )
                 }
             }
         }
