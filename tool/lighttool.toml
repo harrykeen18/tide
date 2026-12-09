@@ -1,6 +1,6 @@
 [tool]
 id = "com.harrykeen.tide"
-label = "Tides"
+label = "Tide"
 versionCode = 13
 versionName = "0.5.4"
 # Tides are computed on the device; coarse location only picks the nearest gauge.

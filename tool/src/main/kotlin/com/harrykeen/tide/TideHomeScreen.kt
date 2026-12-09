@@ -128,7 +128,7 @@ class TideHomeScreen(sealedActivity: SealedLightActivity) :
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                LightText("Tides", LightTextVariant.Subheading)
+                LightText("Tide", LightTextVariant.Subheading)
                 place?.let {
                     // Tap to choose another gauge (or go back to the nearest).
                     LightText(

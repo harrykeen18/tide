@@ -7,14 +7,14 @@ import com.thelightphone.sdk.shared.LightServerData
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The Tides tool is entirely screen-driven and doesn't use push notifications,
+ * The Tide tool is entirely screen-driven and doesn't use push notifications,
  * so this entry point just exists to satisfy the SDK and log registration.
  */
 @EntryPoint
 object ToolEntryPoint : LightEntryPoint {
     override suspend fun onToolCreate(serverData: StateFlow<LightServerData?>) {
         serverData.collect {
-            Log.d("Tides", "LightOS registration data: $it")
+            Log.d("Tide", "LightOS registration data: $it")
         }
     }
 

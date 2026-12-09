@@ -1,4 +1,4 @@
-# Tides
+# Tide
 
 A tide-level guide for the [Light Phone III](https://www.thelightphone.com/), built as a LightOS
 tool. It shows today's tide curve — a smooth midnight-to-midnight line with labelled highs and
