@@ -42,9 +42,10 @@ class TideStationsTest {
 
     @Test
     fun coastsWithoutGaugesGetModelPoints() {
-        for ((lat, lon) in listOf(14.69 to -17.45, 37.10 to -8.67)) { // Dakar, Lagos (Algarve)
+        for ((name, lat, lon) in listOf(Triple("Dakar", 14.69, -17.45), Triple("Lagos", 37.10, -8.67))) {
             val (gauge, km) = TideStations.nearest(TestCatalog.gauges, lat, lon)
-            assertTrue(gauge.id.startsWith("eot20:") && gauge.name.startsWith("Model"), "got ${gauge.id}")
+            assertTrue(gauge.id.startsWith("eot20:"), "got ${gauge.id}")
+            assertEquals(name, gauge.name)
             assertTrue(km < 15, "${gauge.name} is $km km away")
         }
     }

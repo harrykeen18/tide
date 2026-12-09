@@ -67,8 +67,10 @@ predictions to about 1-2 cm, so their real-world error is NOAA's, not the fit's.
 
 **Model points** fill the rest. Where no gauge is within 50 km of the coast (most of Africa, Asia,
 South America, the Algarve), [`scripts/eotpoints.py`](scripts/eotpoints.py) adds a point every
-30 km from the EOT20 global tide model (satellite altimetry, 1/8 degree), 6,175 in all. They are
-named "Model 14.7°N 17.4°W" and listed at ±14 cm. Checked against the gauges, EOT20 adds about
+30 km from the EOT20 global tide model (satellite altimetry, 1/8 degree), 6,175 in all.
+[`scripts/placenames.py`](scripts/placenames.py) names each after the biggest settlement within
+10 km, else a cape, island or bay within 15 km, else "25 km NW of" the nearest of those (316
+points, on empty coasts), all from GeoNames. They are listed at ±14 cm. Checked against the gauges, EOT20 adds about
 5 cm and 5 minutes on open coasts, but in lagoons, estuaries and up rivers it gives the open sea's
 tide, which can be hours and metres out: treat a model point inside a bay or river mouth as rough.
 Far from any point the prediction can be tens of minutes out; the distance on screen is the warning.
@@ -76,9 +78,11 @@ Far from any point the prediction can be tens of minutes out; the distance on sc
 NOAA rate-limits its API: `fetch_sources.py noaa` makes one request at a time, stops after repeated
 refusals and resumes where it left off when re-run.
 
-To rebuild the catalogue, see the headers of `scripts/fetch_sources.py` and `scripts/tidefit.py`.
+To rebuild the catalogue, see the headers of `scripts/fetch_sources.py` and `scripts/tidefit.py`,
+then `scripts/eotpoints.py` and `scripts/placenames.py`.
 EMODnet data is CC-BY-SA (EMODnet Physics); EOT20 is CC-BY 4.0 (Hart-Davis et al., 2021, DGFI-TUM,
-https://doi.org/10.17882/79489); NOAA's is public domain; UHSLC's is free to use with
+https://doi.org/10.17882/79489); the model points' names are from GeoNames (CC-BY 4.0,
+https://www.geonames.org); NOAA's is public domain; UHSLC's is free to use with
 attribution (University of Hawaii Sea Level Center). UHSLC's fast-delivery data from
 October 2025 onward has timing faults at some gauges (Cascais included), which is why the fit stops
 at 2024.
