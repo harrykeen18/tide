@@ -28,6 +28,7 @@ dominates the readings and skill is low even when the tide is right.
 import csv
 import datetime as dt
 import json
+import re
 import os
 import sys
 
@@ -288,6 +289,25 @@ def uhslc_entries(meta_path, hourly_dir):
     return out
 
 
+def tidy_names(entries):
+    """Names as people say them, in place: 'Sevilla2' -> 'Sevilla', 'Haringvliet10' -> 'Haringvliet 10'.
+
+    Providers number a site's second or replacement gauge ('Sevilla2TG', IOC 'ajac2'); the 2 only
+    stays, spaced, where the first is in the catalogue too ('Ferrol 2'). Other numbers ending a word
+    are posts or piers and keep a space; short codes like platform 'A2' are left alone.
+    """
+    names = {e["name"] for e in entries}
+    for e in entries:
+        m = re.fullmatch(r"(.*[A-Za-zÀ-ɏ]{3})\s?(\d+)", e["name"])
+        if not m:
+            continue
+        word, number = m.groups()
+        if number == "2" and word not in names:
+            e["name"] = word
+        else:
+            e["name"] = f"{word} {number}"
+
+
 def manifest_entries(manifest_path):
     base = os.path.join(os.path.dirname(manifest_path), "series")
     return [{**e, "path": os.path.join(base, e["file"])} for e in json.load(open(manifest_path)) if e.get("rows", 1) > 0]
@@ -348,6 +368,7 @@ def catalog(args):
 
     passed = [(e, r) for e, r in results if r["ok"]]
     chosen = dedupe(passed)
+    tidy_names([e for e, _ in chosen])
     chosen_keys = {e["key"] for e, _ in chosen}
     report = []
     for e, r in results:
